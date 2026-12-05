@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.30.1] - 2026-12-05
+
+Proposed version: 0.30.1. Documentation only; `dist/` is the same as 0.30.0.
+
+### Fixed
+
+- **The 0.30.0 package named itself 0.29.0 in its README and CHANGELOG.** The changes in 0.30.0
+  were prepared as 0.29.0 and released one minor version higher, and the files that go into the
+  package (`README.md`, `README.ja.md`, `CHANGELOG.md`) were corrected only after publishing.
+  The behaviour described under 0.30.0 below is what 0.30.0 does.
+
 ## [0.30.0] - 2026-12-05
 
 Proposed version: 0.30.0. OpenSpec change `page-copy-reachable` (new capability `page-copy`,
