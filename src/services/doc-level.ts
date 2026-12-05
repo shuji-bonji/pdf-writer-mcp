@@ -26,11 +26,13 @@ import {
   COS_NULL,
   type CosDict,
   type CosObject,
+  type CosRef,
   dictGet,
   dictGetRaw,
   type PdfDocumentEditor,
 } from 'normativepdf';
-import { type CopyContext, copyCatalogValue } from './cos-copy.js';
+import { arr, dict } from './cos.js';
+import { type CopyContext, carriedPage, copyCatalogValue, copyValue } from './cos-copy.js';
 
 /**
  * catalog を 1 回だけ読んで作る「見え方」。
@@ -348,8 +350,20 @@ export async function carryDocumentLevel(ctx: CopyContext): Promise<CarryResult>
       skipped.push(key);
       continue;
     }
-    destination.set(key, await copyCatalogValue(ctx, value));
+    if (key === 'Names') {
+      const names = await carryNames(ctx, value);
+      warnings.push(...names.warnings);
+      if (names.value === undefined) continue;
+      destination.set(key, names.value);
+    } else {
+      destination.set(key, await copyCatalogValue(ctx, value));
+    }
     carried.push(key);
+  }
+  if (ctx.droppedPageRefs > 0) {
+    warnings.push(
+      `${ctx.droppedPageRefs} reference(s) to pages that are not in the output, or to the page tree of the input (link destinations, widget /P entries and the like), were written as null instead of copying those pages (ISO 32000-2 R-7.3.10-13 treats a reference to an undefined object as null).`,
+    );
   }
 
   const xmp = await carryXmp(ctx, source, destination);
@@ -359,6 +373,97 @@ export async function carryDocumentLevel(ctx: CopyContext): Promise<CarryResult>
 
   await writeCatalog(ctx.to, destination);
   return { carried, skipped, warnings };
+}
+
+/**
+ * 名前辞書（§7.7.4）を運ぶ。ページを指す名前木は、運んだページを指す項目だけにする（#34）。
+ *
+ * - `/Dests`（§12.3.2.4）: 値は行き先の配列か `/D` を持つ辞書。先頭のページが出力に
+ *   あるものだけを残す。そのまま運ぶと、行き先のページとその `/Parent` から元の文書の
+ *   ページツリーごと複写される（#34: S1000D Issue 7 の 1 ページの抜き出しが 65 MB になった）
+ * - `/Pages`（§12.7.6・名前付きのページ）: 値はページ。出力にあるページだけを残す
+ * - ほかの名前木（`/EmbeddedFiles`・`/JavaScript` など）: そのまま運ぶ
+ *
+ * 残った名前木は、根が `/Names` だけを持つ 1 節点の木（§7.9.6）に組み直す。キーの順は
+ * 元の木を順に歩いた順（元が §7.9.6 どおりなら昇順のまま）。
+ */
+async function carryNames(
+  ctx: CopyContext,
+  raw: CosObject,
+): Promise<{ value: CosObject | undefined; warnings: string[] }> {
+  const names = await ctx.from.resolve(raw);
+  if (names.kind !== 'dict') return { value: await copyCatalogValue(ctx, raw), warnings: [] };
+  const warnings: string[] = [];
+  const entries = new Map<string, CosObject>();
+  for (const [key, value] of names.entries) {
+    if (key !== 'Dests' && key !== 'Pages') {
+      entries.set(key, await copyValue(ctx, value));
+      continue;
+    }
+    const leaves = await nameTreeLeaves(ctx.from, value);
+    const kept: CosObject[] = [];
+    for (const [k, v] of leaves) {
+      const page = await pageOfNameTreeValue(ctx, v, key);
+      if (page === undefined) continue;
+      kept.push(k, await copyValue(ctx, v));
+    }
+    const dropped = leaves.length - kept.length / 2;
+    if (dropped > 0) {
+      warnings.push(
+        key === 'Dests'
+          ? `Kept ${kept.length / 2} of ${leaves.length} named destinations (/Names /Dests, ISO 32000-2 §12.3.2.4): the other ${dropped} point at pages that are not in the output.`
+          : `Kept ${kept.length / 2} of ${leaves.length} named pages (/Names /Pages, ISO 32000-2 §7.7.4): the other ${dropped} are pages that are not in the output.`,
+      );
+    }
+    if (kept.length > 0) entries.set(key, await ctx.to.allocate(dict([['Names', arr(kept)]])));
+  }
+  if (entries.size === 0) return { value: undefined, warnings };
+  return { value: await ctx.to.allocate({ kind: 'dict', entries }), warnings };
+}
+
+/** 名前木（§7.9.6）の葉を、木を順に歩いた順に集める。キーと値は解決しない。 */
+async function nameTreeLeaves(
+  editor: PdfDocumentEditor,
+  root: CosObject,
+): Promise<Array<[CosObject, CosObject]>> {
+  const out: Array<[CosObject, CosObject]> = [];
+  const seen = new Set<string>();
+  const visit = async (raw: CosObject): Promise<void> => {
+    if (raw.kind === 'ref') {
+      const key = `${raw.objectNumber} ${raw.generationNumber}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+    }
+    const node = await editor.resolve(raw);
+    if (node.kind !== 'dict') return;
+    const pairs = await editor.resolve(dictGet(node, 'Names') ?? COS_NULL);
+    if (pairs.kind === 'array') {
+      for (let i = 0; i + 1 < pairs.items.length; i += 2) {
+        out.push([await editor.resolve(pairs.items[i]), pairs.items[i + 1]]);
+      }
+    }
+    const kids = await editor.resolve(dictGet(node, 'Kids') ?? COS_NULL);
+    if (kids.kind === 'array') for (const kid of kids.items) await visit(kid);
+  };
+  await visit(root);
+  return out;
+}
+
+/**
+ * 名前木の値が出力のページを指していれば、その複写先のページ。`/Dests` は行き先の先頭
+ * （配列か、`/D` を持つ辞書の `/D`）、`/Pages` は値そのもの。
+ */
+async function pageOfNameTreeValue(
+  ctx: CopyContext,
+  raw: CosObject,
+  tree: 'Dests' | 'Pages',
+): Promise<CosRef | undefined> {
+  if (tree === 'Pages') return raw.kind === 'ref' ? carriedPage(ctx, raw) : undefined;
+  let value = await ctx.from.resolve(raw);
+  if (value.kind === 'dict') value = await ctx.from.resolve(dictGet(value, 'D') ?? COS_NULL);
+  if (value.kind !== 'array' || value.items.length === 0) return undefined;
+  const first = value.items[0];
+  return first.kind === 'ref' ? carriedPage(ctx, first) : undefined;
 }
 
 /** catalog の項目表を読む（値は解決しない —— 参照は参照のまま運ぶため）。 */

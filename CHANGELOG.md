@@ -2,6 +2,41 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.29.0] - 2026-12-05
+
+Proposed version: 0.29.0. OpenSpec change `page-copy-reachable` (new capability `page-copy`,
+SPEC-WRITER-PAGE-COPY-001 and 002). Tool inputs do not change.
+
+### Fixed
+
+- **Taking a few pages out of a document copied the whole document** (#34). `extract_pages` of
+  one page of S1000D Issue 7 (56,107,163 bytes, 3,700 pages) wrote 65,750,567 bytes holding
+  51,141 of the input's 54,068 objects, and `split_pdf` into two halves ran out of V8 heap.
+  Cause: the five page-copying tools (`merge_pdfs`, `split_pdf`, `extract_pages`,
+  `delete_pages`, `reorder_pages`) carried the catalog's `/Names` (ISO 32000-2 §7.7.4) by
+  copying everything it references. Its `/Dests` name tree (named destinations, §12.3.2.4)
+  points at pages, and copying a page follows its `/Parent` up to the page tree and back down
+  to every page. References inside the copied pages (a link's `/Dest`, an annotation's `/P`)
+  did the same for the pages they point at. Now:
+  - the input's page tree objects (pages and intermediate nodes) are never copied by following
+    a reference. A reference to a copied page points at the output page; a reference to a page
+    that is not in the output, or to a page tree node, is written as `null` (R-7.3.10-13 treats
+    a reference to an undefined object as null), and `warnings` gives the count;
+  - every output page is numbered before any page content is copied, so a link from page 2 to
+    page 4 survives `merge_pdfs`;
+  - `/Names` `/Dests` and `/Pages` keep only the entries that point at a page in the output,
+    written as a one-node name tree (§7.9.6), and `warnings` says how many of how many were
+    kept. A tree with no entry left is not written. Other name trees are carried as before.
+
+  Measured on Issue 7 (Linux x64, 8 GB, Node 22.23.5, one run each): `extract_pages` of page
+  1500 went from 65,750,567 bytes, 9.2 s and 2,116 MiB to 222,193 bytes, 0.9 s and 179 MiB;
+  `split_pdf` into `1-1850` and `1851-3700` from two 66 MB files, 18.8 s and 4,188 MiB to
+  36.4 MB and 29.5 MB, 9.1 s and 2,129 MiB, and it now passes with a V8 heap limit of 1,536 MiB
+  where it used to fail. Copying all 3,700 pages still needs a heap limit above 1,536 MiB.
+
+  Why it went unnoticed: the fixtures had no named destinations, and `qpdf --check` accepts
+  the bloated output, which is valid — it only carries pages nobody can reach.
+
 ## [0.28.2] - 2026-12-05
 
 Proposed version: 0.28.2. Dependency update only: **normativepdf 0.9.1 → 0.10.0**. The tools,

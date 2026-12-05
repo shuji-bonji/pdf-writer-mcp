@@ -26,6 +26,7 @@ import {
   dictGet,
   dictGetRaw,
   PdfDocumentEditor,
+  readPageTree,
 } from 'normativepdf';
 import { PdfWriterError } from '../errors.js';
 import { arr, dict, int, name } from './cos.js';
@@ -36,12 +37,24 @@ export interface CopyContext {
   readonly to: PdfDocumentEditor;
   /** 元の「番号 世代」→ 複写先の参照 */
   readonly seen: Map<string, CosRef>;
+  /**
+   * 元のページツリーのオブジェクト（ページと中間節点）の「番号 世代」→ 複写先のページ。
+   * 運ばないページと節点は `null`。`copyPagesInto` が最初に作る。
+   *
+   * 🔴 これが無いと、ページを指す参照（名前付きの行き先の配列・リンク注釈の `/Dest`・
+   * ウィジェットの `/P`）を辿ってページを複写し、その `/Parent` から**元の文書の
+   * ページツリーごと**複写する（#34: 1 ページの抜き出しが 3,700 ページ分のオブジェクトを運んだ）。
+   */
+  pageObjects?: Map<string, CosRef | null>;
+  /** 運ばないページへの参照を `null` に置き換えた数（呼び出し側が警告にする） */
+  droppedPageRefs: number;
 }
 
 export const newCopyContext = (from: PdfDocumentEditor, to: PdfDocumentEditor): CopyContext => ({
   from,
   to,
   seen: new Map(),
+  droppedPageRefs: 0,
 });
 
 const keyOf = (ref: CosRef): string => `${ref.objectNumber} ${ref.generationNumber}`;
@@ -54,8 +67,17 @@ const keyOf = (ref: CosRef): string => `${ref.objectNumber} ${ref.generationNumb
  */
 export async function copyValue(ctx: CopyContext, value: CosObject): Promise<CosObject> {
   switch (value.kind) {
-    case 'ref':
+    case 'ref': {
+      // 元のページツリーのオブジェクトは複写しない。運んだページなら複写先のページを指し、
+      // 運ばないページ・中間節点なら null にする。R-7.3.10-13 は、定義されていないオブジェクトへの
+      // 参照を null として扱うと定めている。番号だけ残すより、null と書くほうが読み手に正直）
+      const page = ctx.pageObjects?.get(keyOf(value));
+      if (page !== undefined) {
+        if (page === null) ctx.droppedPageRefs += 1;
+        return page ?? COS_NULL;
+      }
       return copyIndirect(ctx, value);
+    }
     case 'array': {
       const items: CosObject[] = [];
       for (const item of value.items) items.push(await copyValue(ctx, item));
@@ -109,8 +131,13 @@ export async function copyPagesInto(
   const sourcePages = await ctx.from.pages();
   // 根の番号はライブラリが決める。ここで数字を書くと、向こうが変えたときに黙って壊れる
   const parent = PdfDocumentEditor.rootPagesRef;
+  await registerPageObjects(ctx);
+  const pageObjects = ctx.pageObjects as Map<string, CosRef | null>;
 
-  const added: CosRef[] = [];
+  // 🔴 先に、運ぶページすべての番号を採って対応表に載せる。ページの中身（リンク注釈の
+  // `/Dest`・注釈の `/P`）は、後ろのページや自分自身を指すことがある。1 枚ずつ採ると、
+  // まだ写していない後ろのページへの参照を「運ばないページ」として null にしてしまう
+  const placed: Array<{ number: number; ref: CosRef }> = [];
   for (const number of pages1) {
     const page = sourcePages[number - 1];
     if (page === undefined) {
@@ -119,7 +146,17 @@ export async function copyPagesInto(
         'INVALID_ARGUMENT',
       );
     }
+    const ref = await ctx.to.allocate(COS_NULL);
+    const sourceKey = page.ref ? keyOf(page.ref) : undefined;
+    // 同じページを 2 度写すときは、最初に写したほうを指す
+    if (sourceKey !== undefined && pageObjects.get(sourceKey) === null) {
+      pageObjects.set(sourceKey, ref);
+    }
+    placed.push({ number, ref });
+  }
 
+  for (const { number, ref } of placed) {
+    const page = sourcePages[number - 1];
     // ページ辞書は 1 枚ずつ複写する。`/Parent` は複写せず付け替える
     const entries = new Map<string, CosObject>();
     for (const [key, value] of page.dict.entries) {
@@ -136,12 +173,30 @@ export async function copyPagesInto(
     }
     entries.set('Parent', parent);
     entries.set('Type', name('Page'));
-
-    added.push(await ctx.to.allocate({ kind: 'dict', entries }));
+    ctx.to.set(ref.objectNumber, { kind: 'dict', entries }, ref.generationNumber);
   }
 
+  const added = placed.map((p) => p.ref);
   await appendKids(ctx.to, added);
   return added;
+}
+
+/**
+ * 元のページツリーのオブジェクト（ページと中間節点）を、運ばないものとして対応表に載せる。
+ * `copyPagesInto` が運ぶページを複写先のページに置き換える。1 つの複写で 1 回だけ作る。
+ */
+async function registerPageObjects(ctx: CopyContext): Promise<void> {
+  if (ctx.pageObjects !== undefined) return;
+  const map = new Map<string, CosRef | null>();
+  const tree = await readPageTree(ctx.from.base).catch(() => null);
+  for (const page of tree?.pages ?? []) if (page.ref) map.set(keyOf(page.ref), null);
+  for (const node of tree?.nodes ?? []) if (node.ref) map.set(keyOf(node.ref), null);
+  ctx.pageObjects = map;
+}
+
+/** 元のページ（参照）が、複写先のどのページになったか。運んでいなければ undefined。 */
+export function carriedPage(ctx: CopyContext, ref: CosRef): CosRef | undefined {
+  return ctx.pageObjects?.get(keyOf(ref)) ?? undefined;
 }
 
 /** ページツリーの根の `/Kids` に足し、`/Count` を数え直す（R-7.7.3.2-6 / -8）。 */
