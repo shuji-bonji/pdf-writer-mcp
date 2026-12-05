@@ -1,9 +1,9 @@
 {
  "$comment": "pdf-lib 版 writer の出力を固定したゴールデン。Phase 3（生成パス移行）の A/B の相手。実装変更と同じコミットで更新しない — 基準を動かしながら測ることになる。veraPDF / 署名の判定は --verify を付けたホスト実行でしか入らない（undecided のまま固定しない）。",
- "capturedAt": "2026-08-18T13:07:43.138Z",
- "writerVersion": "0.20.1",
+ "capturedAt": "2026-12-05T23:11:22.987Z",
+ "writerVersion": "0.30.1",
  "tooling": {
-  "qpdf": "12.4.0",
+  "qpdf": "12.4.2",
   "verapdf": "1.30.0"
  },
  "verifyRan": true,
@@ -126,6 +126,10 @@
      "response": {
       "pageCount": 1,
       "font": "Helvetica",
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {}
+      },
       "isError": false
      }
     }
@@ -136,7 +140,7 @@
    },
    "sha256": "5c6f03b606778196246307ea372c8be27ab9850f1c4978a61d2ffa6b39ce23db",
    "meta": {
-    "producer": "@shuji-bonji/pdf-writer-mcp/0.20.1",
+    "producer": "@shuji-bonji/pdf-writer-mcp/0.30.1",
     "creator": null
    }
   },
@@ -154,6 +158,10 @@
      "response": {
       "pageCount": 1,
       "font": "NotoSansJP-Regular.otf",
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {}
+      },
       "isError": false
      }
     }
@@ -164,7 +172,7 @@
    },
    "sha256": "a73b862490146bb217439ac34f9694cbe6220bba21dd666c3fc54cf028b82176",
    "meta": {
-    "producer": "@shuji-bonji/pdf-writer-mcp/0.20.1",
+    "producer": "@shuji-bonji/pdf-writer-mcp/0.30.1",
     "creator": null
    }
   },
@@ -182,6 +190,10 @@
      "response": {
       "pageCount": 1,
       "font": "NotoSansJP-Regular.otf",
+      "output": {
+       "pdfVersion": "2.0",
+       "declares": {}
+      },
       "isError": false
      }
     }
@@ -210,6 +222,12 @@
      "response": {
       "pageCount": 1,
       "font": "NotoSansJP-Regular.otf",
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {
+        "pdfua": 1
+       }
+      },
       "isError": false
      }
     }
@@ -220,7 +238,7 @@
    },
    "sha256": "a1fccfd80691b4e58b6c683d16e86f42dbf39fbd63f661d8f810413f2eb6b8aa",
    "meta": {
-    "producer": "@shuji-bonji/pdf-writer-mcp/0.20.1",
+    "producer": "@shuji-bonji/pdf-writer-mcp/0.30.1",
     "creator": null
    }
   },
@@ -238,6 +256,12 @@
      "response": {
       "pageCount": 1,
       "font": "LiberationSans-Regular.ttf",
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {
+        "pdfua": 1
+       }
+      },
       "isError": false
      }
     }
@@ -248,7 +272,7 @@
    },
    "sha256": "edb193f2c4bf8789606d23da60d56c9d11aaed7a7392a42e2fb7b498a0133da4",
    "meta": {
-    "producer": "@shuji-bonji/pdf-writer-mcp/0.20.1",
+    "producer": "@shuji-bonji/pdf-writer-mcp/0.30.1",
     "creator": null
    }
   },
@@ -265,13 +289,20 @@
      "tool": "ensure_pdfa",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {
+        "pdfua": 1,
+        "pdfa": "3b"
+       }
+      },
       "flavour": "3b",
       "addedRequirements": [
        "trailer /ID (file identifier)",
        "sRGB output intent (GTS_PDFA1)",
        "XMP pdfaid (part 3, conformance B)"
       ],
-      "wasDeclared": false,
+      "previousDeclaration": null,
       "warnings": [
        "This file now CLAIMS PDF/A-3b (pdfaid:part=3, conformance=B), but conformance was NOT checked here. Only document-level requirements were supplied; unembedded fonts, encryption, JavaScript, LZW compression and similar violations are left as they are. If the document does not actually conform, that claim is now false. Verify before relying on it: pdf-verify-mcp validate_conformance(flavour: \"pdfa-3b\") — and note that a PDF/A verdict comes from veraPDF, not from quoted ISO 19005 text."
       ],
@@ -283,9 +314,9 @@
    "structure": {
     "status": "measured"
    },
-   "sha256": "6bcaa2554bcbab556818ec75a5ec461f219895a84f0ac8a031e2ab02264a3be3",
+   "sha256": "956e85d781298b16c0a0d2b86c15abe863cd667e32741f9c1c627fac17bf7d02",
    "meta": {
-    "producer": "@shuji-bonji/pdf-writer-mcp/0.20.1",
+    "producer": "@shuji-bonji/pdf-writer-mcp/0.30.1",
     "creator": null
    },
    "verify": [
@@ -315,6 +346,12 @@
      "response": {
       "pageCount": 1,
       "font": "NotoSansJP-Regular.otf",
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {
+        "pdfua": 1
+       }
+      },
       "isError": false
      }
     }
@@ -323,9 +360,9 @@
    "structure": {
     "status": "measured"
    },
-   "sha256": "920915bd992ed89cdb98b6aa23deb5e2a5c7e13dcca55cac29c3bebf166f669f",
+   "sha256": "0b1a6534c82cd7d051a7115db6f7f7216ffdb1e4dd0a9df49931db7faa6a77c9",
    "meta": {
-    "producer": "@shuji-bonji/pdf-writer-mcp/0.20.1",
+    "producer": "@shuji-bonji/pdf-writer-mcp/0.30.1",
     "creator": null
    }
   },
@@ -344,6 +381,10 @@
      "response": {
       "pageCount": 1,
       "font": "NotoSansJP-Regular.otf",
+      "output": {
+       "pdfVersion": "2.0",
+       "declares": {}
+      },
       "isError": false
      }
     }
@@ -352,7 +393,7 @@
    "structure": {
     "status": "measured"
    },
-   "sha256": "ab9f86291f3d78c73635a2a6015027eb07843d69a3f6bbb5c8cdb9aa03d1900c",
+   "sha256": "7290ba0e56bfb1d6242f7e086eb04e98f061b4139f89f6f3ccc68efe89f00939",
    "meta": {
     "producer": null,
     "creator": null
@@ -373,6 +414,12 @@
      "response": {
       "pageCount": 1,
       "font": "NotoSansJP-Regular.otf",
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {
+        "pdfua": 1
+       }
+      },
       "isError": false
      }
     }
@@ -383,7 +430,7 @@
    },
    "sha256": "d411e92001516684660b66bd15a455df828741009cf7ec0dc2df80830f39ef9a",
    "meta": {
-    "producer": "@shuji-bonji/pdf-writer-mcp/0.20.1",
+    "producer": "@shuji-bonji/pdf-writer-mcp/0.30.1",
     "creator": null
    }
   },
@@ -399,6 +446,10 @@
      "tool": "merge_pdfs",
      "response": {
       "pageCount": 2,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {}
+      },
       "warnings": [
        "The input XMP declares conformance (pdfuaid/pdfaid) that this output can no longer meet — the structure tree is not carried over yet — so it was dropped rather than copied. Copying it would make the file claim PDF/UA or PDF/A conformance it does not have, which is worse than losing the claim: a validator would then check it against that flavour and fail. Use ensure_tagged + set_metadata on the output to rebuild an honest declaration.",
        "merge_pdfs did not carry over the tagged structure (/StructTreeRoot, /MarkInfo) that the input had (ISO 32000-2 §14.7.2 / §14.8.1): the output is untagged — PDF/UA-1 conformance, reading order, headings and alt text are gone. Assistive technology now sees an unstructured page.",
@@ -415,7 +466,7 @@
    },
    "sha256": "498e56e73b139a4aa33c56d7876578ce9ec85ee7b06aaf0271e70147d2867985",
    "meta": {
-    "producer": "@shuji-bonji/pdf-writer-mcp/0.20.1",
+    "producer": "@shuji-bonji/pdf-writer-mcp/0.30.1",
     "creator": null
    }
   },
@@ -430,6 +481,10 @@
      "tool": "rotate_pages",
      "response": {
       "pageCount": 2,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {}
+      },
       "isError": false
      }
     },
@@ -437,6 +492,10 @@
      "tool": "reorder_pages",
      "response": {
       "pageCount": 2,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {}
+      },
       "isError": false
      }
     },
@@ -444,6 +503,10 @@
      "tool": "extract_pages",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {}
+      },
       "isError": false
      }
     }
@@ -454,7 +517,7 @@
    },
    "sha256": "2c98570be9397b6b4124b24053344992a49a7261c03778979cd240025995394f",
    "meta": {
-    "producer": "@shuji-bonji/pdf-writer-mcp/0.20.1",
+    "producer": "@shuji-bonji/pdf-writer-mcp/0.30.1",
     "creator": null
    }
   },
@@ -470,6 +533,12 @@
      "tool": "add_watermark",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {
+        "pdfua": 1
+       }
+      },
       "watermarked": 1,
       "artifact": true,
       "isError": false
@@ -482,7 +551,7 @@
    },
    "sha256": "1c314a881c434217bcdc5edf28afd15757ee9aa9aed064770abca1b1b3ee0e0c",
    "meta": {
-    "producer": "@shuji-bonji/pdf-writer-mcp/0.20.1",
+    "producer": "@shuji-bonji/pdf-writer-mcp/0.30.1",
     "creator": null
    }
   },
@@ -498,6 +567,10 @@
      "tool": "stamp_page_numbers",
      "response": {
       "pageCount": 2,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {}
+      },
       "stamped": 2,
       "artifact": false,
       "isError": false
@@ -510,7 +583,7 @@
    },
    "sha256": "1517d23c33c06fbae5690210168e8be621a034585672a388e197293bae9fedad",
    "meta": {
-    "producer": "@shuji-bonji/pdf-writer-mcp/0.20.1",
+    "producer": "@shuji-bonji/pdf-writer-mcp/0.30.1",
     "creator": null
    }
   },
@@ -525,6 +598,12 @@
      "tool": "add_bookmarks",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {
+        "pdfua": 1
+       }
+      },
       "isError": false
      }
     },
@@ -532,6 +611,12 @@
      "tool": "add_annotation",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {
+        "pdfua": 1
+       }
+      },
       "isError": false
      }
     },
@@ -539,8 +624,14 @@
      "tool": "set_metadata",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {
+        "pdfua": 1
+       }
+      },
       "warnings": [
-       "The document carries XMP metadata (/Metadata); it was regenerated to stay consistent with the updated Info dictionary (dc:title etc.)."
+       "The document carries XMP metadata (/Metadata); it was rewritten with the given values (dc:title etc.), and XMP values you did not pass were carried over as written."
       ],
       "isError": false
      }
@@ -550,9 +641,9 @@
    "structure": {
     "status": "measured"
    },
-   "sha256": "b8a772e88d020d58c8c1f8552b0a7ec8f702eab50583c3287613df8877d3c719",
+   "sha256": "58d9f6f9caf8d1d9f19fe1a0187b7b31c12fbb16b7e4740b1295e4302bfcc05b",
    "meta": {
-    "producer": "@shuji-bonji/pdf-writer-mcp/0.20.1",
+    "producer": "@shuji-bonji/pdf-writer-mcp/0.30.1",
     "creator": null
    }
   },
@@ -570,6 +661,12 @@
      "tool": "attach_file",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {
+        "pdfua": 1
+       }
+      },
       "attachment": {
        "name": "invoice.csv",
        "bytes": 28,
@@ -586,13 +683,20 @@
      "tool": "ensure_pdfa",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {
+        "pdfua": 1,
+        "pdfa": "3b"
+       }
+      },
       "flavour": "3b",
       "addedRequirements": [
        "trailer /ID (file identifier)",
        "sRGB output intent (GTS_PDFA1)",
        "XMP pdfaid (part 3, conformance B)"
       ],
-      "wasDeclared": false,
+      "previousDeclaration": null,
       "warnings": [
        "This file now CLAIMS PDF/A-3b (pdfaid:part=3, conformance=B), but conformance was NOT checked here. Only document-level requirements were supplied; unembedded fonts, encryption, JavaScript, LZW compression and similar violations are left as they are. If the document does not actually conform, that claim is now false. Verify before relying on it: pdf-verify-mcp validate_conformance(flavour: \"pdfa-3b\") — and note that a PDF/A verdict comes from veraPDF, not from quoted ISO 19005 text."
       ],
@@ -604,9 +708,9 @@
    "structure": {
     "status": "measured"
    },
-   "sha256": "6d30c05041402325412ea483d78c68aa61eaeebdd5f82e43b95e0b6d291e0380",
+   "sha256": "d65fbe08586eff226f9887248566c90bb6cabbfe925f67295d9994b32fff96f4",
    "meta": {
-    "producer": "@shuji-bonji/pdf-writer-mcp/0.20.1",
+    "producer": "@shuji-bonji/pdf-writer-mcp/0.30.1",
     "creator": null
    },
    "verify": [
@@ -636,6 +740,10 @@
      "tool": "attach_file",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "2.0",
+       "declares": {}
+      },
       "attachment": {
        "name": "invoice.csv",
        "bytes": 28,
@@ -652,13 +760,19 @@
      "tool": "ensure_pdfa",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "2.0",
+       "declares": {
+        "pdfa": "4f"
+       }
+      },
       "flavour": "4f",
       "addedRequirements": [
        "sRGB output intent (GTS_PDFA1)",
        "XMP pdfaid (part 4, conformance F, rev 2020)",
        "removed the Info dictionary (PDF/A-4 6.1.3-4)"
       ],
-      "wasDeclared": false,
+      "previousDeclaration": null,
       "warnings": [
        "The document already has a trailer /ID; it was left unchanged.",
        "This file now CLAIMS PDF/A-4f (pdfaid:part=4, conformance=F, rev=2020), but conformance was NOT checked here. Only document-level requirements were supplied; unembedded fonts, encryption, JavaScript, LZW compression and similar violations are left as they are. If the document does not actually conform, that claim is now false. Verify before relying on it: pdf-verify-mcp validate_conformance(flavour: \"pdfa-4f\") — and note that a PDF/A verdict comes from veraPDF, not from quoted ISO 19005 text."
@@ -671,7 +785,7 @@
    "structure": {
     "status": "measured"
    },
-   "sha256": "d327c2c15f1b7de4e804831c411d31c9af305bbef7cde8f336add743872caff5",
+   "sha256": "300f95ac4d9d50e1b3de6080052dad910f24264d2ba4392bf2a2d825e5dd4123",
    "meta": {
     "producer": null,
     "creator": null
@@ -703,6 +817,10 @@
      "tool": "attach_file",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "2.0",
+       "declares": {}
+      },
       "attachment": {
        "name": "invoice.csv",
        "bytes": 28,
@@ -719,13 +837,19 @@
      "tool": "ensure_pdfa",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "2.0",
+       "declares": {
+        "pdfa": "4"
+       }
+      },
       "flavour": "4",
       "addedRequirements": [
        "sRGB output intent (GTS_PDFA1)",
        "XMP pdfaid (part 4, rev 2020)",
        "removed the Info dictionary (PDF/A-4 6.1.3-4)"
       ],
-      "wasDeclared": false,
+      "previousDeclaration": null,
       "warnings": [
        "The document already has a trailer /ID; it was left unchanged.",
        "This file now CLAIMS PDF/A-4 (pdfaid:part=4, rev=2020), but conformance was NOT checked here. Only document-level requirements were supplied; unembedded fonts, encryption, JavaScript, LZW compression and similar violations are left as they are. If the document does not actually conform, that claim is now false. Verify before relying on it: pdf-verify-mcp validate_conformance(flavour: \"pdfa-4\") — and note that a PDF/A verdict comes from veraPDF, not from quoted ISO 19005 text."
@@ -738,7 +862,7 @@
    "structure": {
     "status": "measured"
    },
-   "sha256": "e584f438b767f57558017f95172f20d92841f515251939a53a92a31557d6b6a3",
+   "sha256": "6e5f8611ce7d50f80f8317cf3e262e1fc2bd0d9f75d134ea8eb7d14f48e2cb36",
    "meta": {
     "producer": null,
     "creator": null
@@ -772,13 +896,19 @@
      "tool": "ensure_pdfa",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "2.0",
+       "declares": {
+        "pdfa": "4"
+       }
+      },
       "flavour": "4",
       "addedRequirements": [
        "sRGB output intent (GTS_PDFA1)",
        "XMP pdfaid (part 4, rev 2020)",
        "removed the Info dictionary (PDF/A-4 6.1.3-4)"
       ],
-      "wasDeclared": false,
+      "previousDeclaration": null,
       "warnings": [
        "The document already has a trailer /ID; it was left unchanged.",
        "This file now CLAIMS PDF/A-4 (pdfaid:part=4, rev=2020), but conformance was NOT checked here. Only document-level requirements were supplied; unembedded fonts, encryption, JavaScript, LZW compression and similar violations are left as they are. If the document does not actually conform, that claim is now false. Verify before relying on it: pdf-verify-mcp validate_conformance(flavour: \"pdfa-4\") — and note that a PDF/A verdict comes from veraPDF, not from quoted ISO 19005 text."
@@ -791,7 +921,7 @@
    "structure": {
     "status": "measured"
    },
-   "sha256": "5d9342d5642e8c58b736470678ae39f5dacee38534b62ca9e29257d2b52e873d",
+   "sha256": "50577679c1e54ec64394828c42cb7b6a1aeab9552b9a260a4d8e56030014eba9",
    "meta": {
     "producer": null,
     "creator": null
@@ -821,6 +951,12 @@
      "tool": "ensure_tagged",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {
+        "pdfua": 1
+       }
+      },
       "wasTagged": false,
       "createdStructure": true,
       "wrappedPages": 1,
@@ -831,8 +967,11 @@
        "ViewerPreferences/DisplayDocTitle",
        "XMP(pdfuaid:part, dc:title)"
       ],
+      "replacedRequirements": [],
+      "requirementsChanged": true,
       "warnings": [
-       "This document had no structure tree. A minimal scaffold was created: each page is wrapped in a single P (paragraph) element. The text is now reachable by assistive technology, but headings, lists, tables, reading order and figure alt text are NOT represented — machine tagging cannot infer meaning. Treat this as a starting point, not as an accessible document, and have a human review the structure."
+       "This document had no structure tree. A minimal scaffold was created: each page is wrapped in a single P (paragraph) element. The text is now reachable by assistive technology, but headings, lists, tables, reading order and figure alt text are NOT represented — machine tagging cannot infer meaning. Treat this as a starting point, not as an accessible document, and have a human review the structure.",
+       "This file now CLAIMS PDF/UA-1 (pdfuaid:part=1), but conformance was NOT checked here. Only document-level tagging requirements were supplied; reading order, alternative text, and similar PDF/UA rules are left as they are. If the document does not actually conform, that claim is now false. Verify before relying on it: pdf-verify-mcp validate_conformance(flavour: \"pdfua-1\")."
       ],
       "isError": false
      }
@@ -844,7 +983,7 @@
    },
    "sha256": "f8e109d565af787a67da79c205cdde1ade1cf5766fce8e14551797756c5aae0b",
    "meta": {
-    "producer": "@shuji-bonji/pdf-writer-mcp/0.20.1",
+    "producer": "@shuji-bonji/pdf-writer-mcp/0.30.1",
     "creator": null
    },
    "verify": [
@@ -872,6 +1011,12 @@
      "tool": "add_bookmarks",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {
+        "pdfua": 1
+       }
+      },
       "isError": false
      }
     }
@@ -880,9 +1025,9 @@
    "structure": {
     "status": "measured"
    },
-   "sha256": "0ad1910e37aec4efa6360af98ee8a5fc81bc8a143343cab4ab31ef8d26211e84",
+   "sha256": "d218215d406264de8d1addcde7b96a4fc4092a9fcc2da544090e209e4ed3f861",
    "meta": {
-    "producer": "@shuji-bonji/pdf-writer-mcp/0.20.1",
+    "producer": "@shuji-bonji/pdf-writer-mcp/0.30.1",
     "creator": null
    },
    "verify": [
@@ -909,6 +1054,10 @@
      "tool": "fill_form",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {}
+      },
       "filled": 2,
       "flattened": false,
       "fields": [
@@ -977,6 +1126,12 @@
      "tool": "ensure_tagged",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {
+        "pdfua": 1
+       }
+      },
       "wasTagged": false,
       "createdStructure": true,
       "wrappedPages": 1,
@@ -987,8 +1142,11 @@
        "ViewerPreferences/DisplayDocTitle",
        "XMP(pdfuaid:part, dc:title)"
       ],
+      "replacedRequirements": [],
+      "requirementsChanged": true,
       "warnings": [
-       "This document had no structure tree. A minimal scaffold was created: each page is wrapped in a single P (paragraph) element. The text is now reachable by assistive technology, but headings, lists, tables, reading order and figure alt text are NOT represented — machine tagging cannot infer meaning. Treat this as a starting point, not as an accessible document, and have a human review the structure."
+       "This document had no structure tree. A minimal scaffold was created: each page is wrapped in a single P (paragraph) element. The text is now reachable by assistive technology, but headings, lists, tables, reading order and figure alt text are NOT represented — machine tagging cannot infer meaning. Treat this as a starting point, not as an accessible document, and have a human review the structure.",
+       "This file now CLAIMS PDF/UA-1 (pdfuaid:part=1), but conformance was NOT checked here. Only document-level tagging requirements were supplied; reading order, alternative text, and similar PDF/UA rules are left as they are. If the document does not actually conform, that claim is now false. Verify before relying on it: pdf-verify-mcp validate_conformance(flavour: \"pdfua-1\")."
       ],
       "isError": false
      }
@@ -997,6 +1155,12 @@
      "tool": "tag_form_fields",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {
+        "pdfua": 1
+       }
+      },
       "taggedWidgets": 5,
       "skippedWidgets": 0,
       "fields": [
@@ -1049,6 +1213,12 @@
      "tool": "flatten_form",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {
+        "pdfua": 1
+       }
+      },
       "filled": 0,
       "flattened": true,
       "fields": [],
@@ -1084,6 +1254,10 @@
      "tool": "rotate_pages",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "2.0",
+       "declares": {}
+      },
       "isError": false
      }
     }
@@ -1113,6 +1287,10 @@
      "tool": "add_annotation",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "2.0",
+       "declares": {}
+      },
       "isError": false
      }
     }
@@ -1142,6 +1320,10 @@
      "tool": "add_annotation",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "2.0",
+       "declares": {}
+      },
       "isError": false
      }
     }
@@ -1170,8 +1352,12 @@
      "tool": "set_metadata",
      "response": {
       "pageCount": 1,
+      "output": {
+       "pdfVersion": "2.0",
+       "declares": {}
+      },
       "warnings": [
-       "The document carries XMP metadata (/Metadata); it was regenerated to stay consistent with the updated Info dictionary (dc:title etc.)."
+       "The document carries XMP metadata (/Metadata); it was rewritten with the given values (dc:title etc.), and XMP values you did not pass were carried over as written."
       ],
       "isError": false
      }
@@ -1181,7 +1367,7 @@
    "structure": {
     "status": "measured"
    },
-   "sha256": "c4191960c69edc57e789842c7f7b6d317bff16868857ea8d09c987c49a4fcd88",
+   "sha256": "7e69263c18e59062d14a9b25098fa3d70e3bbc49c64cca3c7e755669dbf8efed",
    "meta": {
     "producer": null,
     "creator": null
@@ -1203,6 +1389,12 @@
      "response": {
       "pageCount": 1,
       "incremental": true,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {
+        "pdfua": 1
+       }
+      },
       "warnings": [
        "The document is tagged and the annotation was nested in an Annot structure element. Pass \"alt\" to give assistive technology a description of it."
       ],
@@ -1243,6 +1435,10 @@
      "response": {
       "pageCount": 1,
       "incremental": true,
+      "output": {
+       "pdfVersion": "1.4",
+       "declares": {}
+      },
       "warnings": [
        "The document is tagged and the annotation was nested in an Annot structure element. Pass \"alt\" to give assistive technology a description of it."
       ],
@@ -1259,7 +1455,7 @@
    "signatures": {
     "status": "decided",
     "count": 6,
-    "valid": 5,
+    "valid": 6,
     "digestMatches": 6,
     "expectValid": 5
    }
@@ -1280,6 +1476,10 @@
      "response": {
       "pageCount": 1,
       "incremental": true,
+      "output": {
+       "pdfVersion": "1.7",
+       "declares": {}
+      },
       "isError": false
      }
     }
@@ -1290,7 +1490,7 @@
    },
    "sha256": "d10ffaceca6185be7fa8b7f5ed164ace6a03410d11747429e89f563ab90e8d84",
    "meta": {
-    "producer": "@shuji-bonji/pdf-writer-mcp/0.20.1",
+    "producer": "@shuji-bonji/pdf-writer-mcp/0.30.1",
     "creator": null
    }
   }

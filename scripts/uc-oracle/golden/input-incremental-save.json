@@ -15,7 +15,7 @@
      "dcLanguage": null,
      "hasCreateDate": true,
      "hasModifyDate": true,
-     "shape": "<x:xmpmeta ,<rdf:RDF ,<rdf:Description ,<dc:title>,<rdf:Alt>,<rdf:li ,<rdf:Description ,<xmp:CreatorTool>,<xmp:CreateDate>,<xmp:ModifyDate>"
+     "shape": "<x:xmpmeta ,<rdf:RDF ,<rdf:Description ,<xmp:CreateDate>,<xmp:ModifyDate>,<xmp:MetadataDate>,<rdf:Description ,<pdf:Producer>,<rdf:Description ,<pdf:Copyright>,<rdf:Description ,<pdf:Keywords>,<rdf:Description ,<xap:CreatorTool>,<rdf:Description ,<dc:format>,<rdf:Description ,<dc:title>,<rdf:Alt>,<rdf:li ,<rdf:Description ,<dc:creator>,<rdf:Seq>,<rdf:li>,<rdf:Description ,<dc:description>,<rdf:Alt>,<rdf:li ,<rdf:Description ,<dc:rights>,<rdf:Alt>,<rdf:li ,<rdf:Description ,<xapRights:Marked>,<rdf:Description ,<cc:license ,<rdf:Description ,<xapMM:DocumentID>,<rdf:Description ,<xapMM:InstanceID>"
     }
    }
   },
@@ -175,9 +175,7 @@
    "/Type": "/Page"
   }
  ],
- "info": {
-  "/Title": "Chained"
- },
+ "info": {},
  "pageCount": 1,
  "encrypted": false,
  "headerVersion": "1.7",

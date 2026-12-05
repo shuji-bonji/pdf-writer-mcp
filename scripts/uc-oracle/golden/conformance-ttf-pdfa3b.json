@@ -19,7 +19,7 @@
      "dcLanguage": "en",
      "hasCreateDate": true,
      "hasModifyDate": true,
-     "shape": "<x:xmpmeta ,<rdf:RDF ,<rdf:Description ,<pdfaid:part>,<pdfaid:conformance>,<rdf:Description ,<pdfuaid:part>,<rdf:Description ,<pdfaExtension:schemas>,<rdf:Bag>,<rdf:li ,<pdfaSchema:schema>,<pdfaSchema:namespaceURI>,<pdfaSchema:prefix>,<pdfaSchema:property>,<rdf:Seq>,<rdf:li ,<pdfaProperty:name>,<pdfaProperty:valueType>,<pdfaProperty:category>,<pdfaProperty:description>,<rdf:Description ,<dc:title>,<rdf:Alt>,<rdf:li ,<dc:language>,<rdf:Bag>,<rdf:li>,<rdf:Description ,<xmp:CreatorTool>,<xmp:CreateDate>,<xmp:ModifyDate>"
+     "shape": "<x:xmpmeta ,<rdf:RDF ,<rdf:Description ,<pdfaid:part>,<pdfaid:conformance>,<rdf:Description ,<pdfuaid:part>,<rdf:Description ,<pdfaExtension:schemas>,<rdf:Bag>,<rdf:li ,<pdfaSchema:schema>,<pdfaSchema:namespaceURI>,<pdfaSchema:prefix>,<pdfaSchema:property>,<rdf:Seq>,<rdf:li ,<pdfaProperty:name>,<pdfaProperty:valueType>,<pdfaProperty:category>,<pdfaProperty:description>,<rdf:Description ,<xmp:CreateDate>,<xmp:ModifyDate>,<rdf:Description ,<dc:title>,<rdf:Alt>,<rdf:li ,<rdf:Description ,<dc:language>,<rdf:Bag>,<rdf:li>,<rdf:Description ,<xmp:CreatorTool>"
     }
    }
   },
