@@ -41,6 +41,36 @@ node scripts/uc-oracle/run.mjs --filter input-signed --keep /tmp/x   # 1 件だ�
 `compare_structure`（pdf-reader-mcp）は**使わない**。実測で 11 プロパティしか見ておらず、
 そのうち 4 つは直列化方式が変われば必ず differ になる。ADR-0006 §3。
 
+## 測るためのファイル
+
+全 29 検体を測るには、次の 3 つと、pdf-agent-stack の検体 2 つ・normativepdf のコーパスが要る。
+1 つでも無ければ、その検体は `SKIP`（測れず）になり、理由に足りないファイルを書く。
+
+| ファイル | 置き場所 | 取り方 |
+| --- | --- | --- |
+| `LiberationSans-Regular.ttf` | `scripts/uc-oracle/fonts/`（リポジトリに入っている） | — |
+| `form-basic.pdf` | `scripts/uc-oracle/inputs/`（リポジトリに入っている） | — |
+| `NotoSansJP-Regular.otf` | リポジトリ直下（`.gitignore` の対象）か、`TEST_FONT_PATH` で指す | 下 |
+
+**NotoSansJP-Regular.otf** は 4.5 MB あるので、リポジトリに入れない。
+[notofonts/noto-cjk の `Sans/SubsetOTF/JP/NotoSansJP-Regular.otf`](https://github.com/notofonts/noto-cjk/tree/main/Sans/SubsetOTF/JP)
+（SIL OFL 1.1）をブラウザーで取り、リポジトリ直下に置く。ロックを採ったファイルは
+Version 2.004・4,533,028 バイト・SHA-256 `dff723ba59d57d136764a04b9b2d03205544f7cd785a711442d6d2d085ac5073`。
+クラウドの作業環境のプロキシ越しには GitHub の raw が取れない（JSON のエラーが返る）。
+
+**LiberationSans-Regular.ttf** は 139,512 バイト・SHA-256
+`f8ace1f892b2bd9dc1792ba7f097fa7588f84fed48321480e04de5390828221f`。`pdfjs-dist` の
+`standard_fonts/LiberationSans-Regular.ttf` と同じファイル。ライセンスと出所は同じ場所の `.LICENSE.txt`。
+
+**form-basic.pdf** は 6,161 バイト・SHA-256
+`c51f600a86b48ae729e0accc5687bb99215df89968a232b3e6deaaaa31bf9bdd`。`make-inputs.mjs` は日時を固定しているので、
+pdf-lib（devDependency）がある間は同じバイト列を作り直せる（2026-12-06 に 2 回作って同じだった）。
+pdf-lib を外した後は、リポジトリのファイルが唯一の正本になる。
+
+pdf-agent-stack の外で回すときは、`stackRoot`（このリポジトリの 2 つ上）に
+`docs/specimens/selfmade-pades-lta.pdf`・`docs/specimens/dss-pades-5sigs-doctimestamp.pdf`・
+`lib/normativepdf/corpus/pdf20examples/` が要る。
+
 ## ファイル
 
 | ファイル | 役割 |
@@ -49,7 +79,7 @@ node scripts/uc-oracle/run.mjs --filter input-signed --keep /tmp/x   # 1 件だ�
 | `digest.mjs` | qpdf `--json` から意味的ダイジェストを作る。正規化する項目の一覧は先頭の JSDoc |
 | `run.mjs` | 採取と突き合わせ |
 | `make-inputs.mjs` | **pdf-lib がまだ在るうちに**入力検体を凍結する（1 回だけ実行済み） |
-| `inputs/form-basic.pdf` | 凍結済みの AcroForm 検体。再生成しない |
+| `inputs/form-basic.pdf` | 凍結済みの AcroForm 検体（`make-inputs.mjs` の出力。#40 でリポジトリに入れた） |
 | `uc-oracle.lock.json` | ゴールデン（sha256 / 応答 / 判定 / 軸の被覆） |
 | `golden/*.json` | ダイジェストの本体。差が出たとき人が読む先 |
 

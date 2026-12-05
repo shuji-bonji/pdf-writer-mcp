@@ -167,7 +167,10 @@ function resolveArgs(args, ctx) {
     if (key === 'font') {
       const path = value === 'cff' ? FONT_CFF : value === 'truetype' ? FONT_TTF : null;
       if (path === null || !existsSync(path)) {
-        throw new Unavailable(`フォントが無い: ${value}`);
+        // 置き方は scripts/uc-oracle/README.md の「測るためのファイル」（#40）
+        throw new Unavailable(
+          `フォントが無い: ${value}（${path ?? '-'}）。置き方は scripts/uc-oracle/README.md の「測るためのファイル」`,
+        );
       }
       out.fontPath = path;
       continue;

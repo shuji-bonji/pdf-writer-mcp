@@ -123,7 +123,7 @@ export const SPECIMENS = [
     id: 'create-text-ttf-17-tagged',
     uc: 'UC-2',
     axes: { pdfVersion: '1.7', font: 'truetype', tagged: true },
-    // W-2 の軸。TrueType の実体が無いので現状は unavailable として記録される
+    // W-2 の軸。TrueType の実体は fonts/LiberationSans-Regular.ttf（#40 でリポジトリに入れた）
     requiresFont: 'truetype',
     steps: [
       {

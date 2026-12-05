@@ -18,6 +18,8 @@ tests/tmp/
 .tmpfont/
 *.ttf
 *.otf
+# UC 差分オラクルの測るためのファイル（#40。scripts/uc-oracle/README.md の「測るためのファイル」）
+!scripts/uc-oracle/fonts/LiberationSans-Regular.ttf
 *.ttc
 
 # === Logs ===
@@ -44,6 +46,7 @@ Thumbs.db
 # === Misc ===
 *.pdf
 !docs/**/*.pdf
+!scripts/uc-oracle/inputs/form-basic.pdf
 
 
 _to_delete/
