@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.28.2] - 2026-12-05
+
+Proposed version: 0.28.2. Dependency update only: **normativepdf 0.9.1 → 0.10.0**. The tools,
+their schemas and their output are unchanged.
+
+### Changed
+
+- **normativepdf 0.10.0.** It adds a byte source (`ByteSource`: `length` and a synchronous
+  `read(start, end)`) that `parsePdf`, `PdfDocument` and the xref readers accept in place of a
+  `Uint8Array`, and `PdfDocument.bytes` becomes a getter that reads the whole source on first
+  use. This server still opens every input from a `Uint8Array`, so `bytes` returns the same
+  array as before and what it reads and writes is unchanged.
+
+### Measured
+
+- The UC oracle (`scripts/uc-oracle/run.mjs`, 33 outputs, same `dist/`, only normativepdf
+  swapped, `SOURCE_DATE_EPOCH` fixed): **all 33 outputs are byte-identical** to the ones written
+  with normativepdf 0.9.1.
+- The CI list (`check:engines`, `check`, `typecheck`, tests with the Japanese test font on
+  Node 22 and Node 20, `build`, `check:public-types`) passes; 581 tests pass, 1 skipped.
+
 ## [0.28.1] - 2026-11-10
 
 Proposed version: 0.28.1. OpenSpec change `pdfua2-contents` (SPEC-WRITER-PDFUA2-007 and 008
