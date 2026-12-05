@@ -111,9 +111,9 @@ When a tool rewrites the XMP (`set_metadata`, `ensure_pdfa`), the values you did
 > [!WARNING]
 > **The five tools other than `rotate_pages` rebuild the document from its pages.**
 >
-> - Carried over: attachments (`/Names /EmbeddedFiles`, `/AF`), `/Lang`, `/ViewerPreferences`, `/OutputIntents`, and the named destinations in `/Names /Dests` that point at a page in the output (since v0.29.0)
+> - Carried over: attachments (`/Names /EmbeddedFiles`, `/AF`), `/Lang`, `/ViewerPreferences`, `/OutputIntents`, and the named destinations in `/Names /Dests` that point at a page in the output (since v0.30.0)
 > - Not carried over: the tagged structure tree, XMP, and anything else tied to page numbers or page references (bookmarks, page labels, the PDF 1.1 catalog `/Dests`)
-> - Only the pages you asked for are written. A reference to any other page (a link to a page that was not taken, say) is written as `null` (since v0.29.0; until then such references copied the whole document into the output, #34)
+> - Only the pages you asked for are written. A reference to any other page (a link to a page that was not taken, say) is written as `null` (since v0.30.0; until then such references copied the whole document into the output, #34)
 > - Whatever is lost is reported in `warnings` — nothing disappears silently
 
 Page specs use `"1,3-5,8-"` (1-based; `-3` means up to page 3, `8-` means page 8 to the end). Order is preserved and duplicates are removed.

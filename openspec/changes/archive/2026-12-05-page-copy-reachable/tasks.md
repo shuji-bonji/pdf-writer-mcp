@@ -11,7 +11,7 @@
 - [x] 2.2 `doc-level.ts`: `/Names` の `/Dests`・`/Pages` を組み直す（`carryNames`）、`null` にした数の警告
 - [x] 2.3 S1000D Issue 7 で、`extract_pages` と `split_pdf` の大きさ・時間・メモリーを測る（record.md）
 - [x] 2.4 CI の一覧（check:engines・check・typecheck・test をフォントの有無の両方・build・check:public-types）
-- [x] 2.5 CHANGELOG・版（0.29.0）・`docs/DESIGN.md` の版の行
+- [x] 2.5 CHANGELOG・版（0.30.0）・`docs/DESIGN.md` の版の行
 - [ ] 2.6 UC 差分オラクル（`scripts/uc-oracle/run.mjs`）を手元で回す（クラウドにはフォントと入力が無く、回せなかった）
 
 ## 3. 承認と取り込み（人が判断する）

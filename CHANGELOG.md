@@ -2,9 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.29.0] - 2026-12-05
+## [0.30.0] - 2026-12-05
 
-Proposed version: 0.29.0. OpenSpec change `page-copy-reachable` (new capability `page-copy`,
+Proposed version: 0.30.0. OpenSpec change `page-copy-reachable` (new capability `page-copy`,
 SPEC-WRITER-PAGE-COPY-001 and 002). Tool inputs do not change.
 
 ### Fixed
