@@ -498,7 +498,13 @@ export const SPECIMENS = [
         },
       },
     ],
-    verifySignatures: { expectValid: 5 },
+    /**
+     * 入力の 6 署名（5 署名 + 文書タイムスタンプ）は、いまの pdf-verify-mcp では 6 本とも valid。
+     * 0.20.1 で lock を採ったときの verify は 5 本だった。Signature1 の DSS にある OCSP 応答は
+     * 「revoked」と書いているが応答の署名を検証できず、いまの verify はそれを失効の根拠にしない
+     * （2026-12-06、入力そのものを verify_signatures にかけて 6/6 を確認）。
+     */
+    verifySignatures: { expectValid: 6 },
   },
   {
     id: 'input-append-unsigned',
