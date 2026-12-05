@@ -1,7 +1,13 @@
+---
+spec_id: WRITER
+kind: common
+introduced_by: page-copy-reachable
+---
 # page-copy Specification
 
 ## Purpose
-TBD - created by archiving change page-copy-reachable. Update Purpose after archive.
+
+ページを写して新しい文書を作る 5 ツール（`merge_pdfs`・`split_pdf`・`extract_pages`・`delete_pages`・`reorder_pages`）が、出力に何を入れるかを定めます。指定したページと、そこから辿れるものだけを出力に入れ、運ばないページへの参照と、引き継げなかった名前付きの行き先を `warnings` で報告します。一部のページを取り出した出力に、元の文書のページがまるごと入らないようにすることが目的です。
 
 ## Requirements
 
