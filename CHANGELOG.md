@@ -4,10 +4,28 @@ All notable changes to this project will be documented in this file.
 
 ## [0.31.0] - 2026-12-06
 
-Proposed version: 0.31.0. OpenSpec change `page-copy-named-links` (SPEC-WRITER-PAGE-COPY-003).
-Tool inputs do not change.
+Proposed version: 0.31.0. OpenSpec change `page-copy-named-links` (SPEC-WRITER-PAGE-COPY-003),
+and **normativepdf 0.10.0 → 0.10.1**. Tool inputs do not change.
 
 ### Fixed
+
+- **Editing a document with a very large cross-reference table failed** (#41). `add_annotation`
+  on S1000D Issue 4.2 (46,842,545 bytes, 290,178 cross-reference entries) answered
+  `INTERNAL_ERROR` `Maximum call stack size exceeded`. The cause was in normativepdf 0.10.0
+  (normativepdf#8): to find the highest object number it spread every number in the
+  cross-reference table into the arguments of one `Math.max` call, which overflows the call
+  stack somewhere above a hundred thousand entries. This hit `PdfDocumentEditor.allocate()`
+  (every edit that adds an object) and, with `preserveSignatures: true` on a file whose
+  cross-reference is a stream, the incremental update. normativepdf 0.10.1 compares the
+  numbers one by one; the number it returns is the same.
+
+  Measured on Issue 4.2 with this release (Linux x64, Node 22.23.5, one run each): `add_annotation`
+  on page 1 writes 68,854,367 bytes in 19.7 s; with `preserveSignatures: true` it appends an
+  incremental update (46,844,637 bytes, the first 46,842,545 bytes unchanged) in 5.6 s.
+  `qpdf --check` finds no errors in either. The full rewrite is 22 MB larger than the input;
+  that is a separate question and not changed here.
+
+  Why it went unnoticed: no fixture or corpus file had more than a few thousand objects.
 
 - **A link to a named destination that the page-copy tools dropped kept pointing at it** (#38).
   `merge_pdfs`, `split_pdf`, `extract_pages`, `delete_pages` and `reorder_pages` keep only the
@@ -38,6 +56,11 @@ Tool inputs do not change.
   it and its SHA-256. A missing font now says so and points to that README. The drift from the
   lock (taken with 0.20.1) is attributed in `scripts/uc-oracle/drift-0.20.1-to-0.30.1.md`; the
   lock itself is to be retaken where veraPDF runs. The package does not change.
+- **normativepdf 0.10.1.** Only the two places that found the highest object number change
+  (see #41 above). The UC oracle (`scripts/uc-oracle/run.mjs`, 29 specimens, 39 output files,
+  same `dist/`, only normativepdf swapped, `SOURCE_DATE_EPOCH` fixed): **all 39 output files
+  are byte-identical** to the ones written with normativepdf 0.10.0, and so are the tool
+  responses.
 
 ## [0.30.1] - 2026-12-05
 
