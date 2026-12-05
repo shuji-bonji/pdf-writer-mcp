@@ -36,6 +36,7 @@ import {
 } from './doc-level.js';
 import { type OpenedForEdit, openForEdit } from './edit-open.js';
 import { infoKeys, removeInfoEntriesExcept, setInfoEntries } from './info-dict.js';
+import { droppedLinksWarning, dropUnresolvedNamedLinks } from './named-links.js';
 import { saveRawBytes, touchModDate } from './output-edited.js';
 import { ensureFileIdentifier } from './pdfa-cos.js';
 import { createXmpFromInfo, syncXmpWithInfo } from './xmp-cos.js';
@@ -91,7 +92,13 @@ async function saveWithDocLevelWarnings(
   before: DocLevelSurvey,
   carryWarnings: string[] = [],
 ): Promise<EditResult> {
-  const warnings = [...carryWarnings, ...(await lossWarnings(tool, before, to))];
+  // #38: 名前木を組み終えた出力で、名前が引けないリンクの行き先を外す
+  const linkWarning = droppedLinksWarning(await dropUnresolvedNamedLinks(to));
+  const warnings = [
+    ...carryWarnings,
+    ...(linkWarning ? [linkWarning] : []),
+    ...(await lossWarnings(tool, before, to)),
+  ];
   // §14.3.3 Table 349: `/ModDate` は「この文書が最後に変更された日時」。
   // ページを選び直した出力はここで生まれるので、書く前に入れる
   await touchModDate(to, documentDate(to));
@@ -316,9 +323,13 @@ export async function splitPdf(
   const files: SplitResult['files'] = [];
   // 全パートが同じ入力から出るので損失も同じ。最初のパートで測り、結果全体に 1 度だけ載せる
   let warnings: string[] = [];
+  // #38: 名前が引けないリンクはパートごとに違うので、パートごとの数を集める
+  const droppedLinks: string[] = [];
   for (const [index, range] of ranges.entries()) {
     const pageNums = parsePageSpec(range, total, `ranges[${index}]`);
     const { to, warnings: carry } = await copyIntoNewDoc(opened, pageNums);
+    const dropped = await dropUnresolvedNamedLinks(to);
+    if (dropped > 0) droppedLinks.push(`part ${index + 1}: ${dropped}`);
     if (index === 0) {
       warnings = [...carry, ...(await lossWarnings('split_pdf', before, to))];
     }
@@ -332,6 +343,13 @@ export async function splitPdf(
       bytes: saved.bytes,
       ...(saved.output !== undefined ? { output: saved.output } : {}),
     });
+  }
+  if (droppedLinks.length > 0) {
+    warnings.push(
+      'Removed the destination of link annotations whose named destination ' +
+        `(ISO 32000-2 §12.3.2.4) is not in the part (${droppedLinks.join(', ')}): the ` +
+        'annotations are kept, but they no longer point anywhere.',
+    );
   }
   logger.info('PageOps', `Split "${opened.absPath}" into ${files.length} file(s)`);
   return {

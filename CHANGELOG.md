@@ -2,6 +2,43 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.31.0] - 2026-12-06
+
+Proposed version: 0.31.0. OpenSpec change `page-copy-named-links` (SPEC-WRITER-PAGE-COPY-003).
+Tool inputs do not change.
+
+### Fixed
+
+- **A link to a named destination that the page-copy tools dropped kept pointing at it** (#38).
+  `merge_pdfs`, `split_pdf`, `extract_pages`, `delete_pages` and `reorder_pages` keep only the
+  named destinations that point at a page in the output (0.30.0, #34), but a link annotation
+  that names its destination (ISO 32000-2 §12.3.2.4) — `/Dest (name)`, or a GoTo action whose
+  `/D` is a name — was left as it was: it no longer went anywhere, and `warnings` did not say
+  so. Measured on S1000D Issue 7 (3,700 pages, 10,396 named destinations) with 0.30.1:
+  `extract_pages` of `"1500"`, `"1500-1510"` and `"1-1850"` left 12, 41 and 1,826 such links.
+  Now the link keeps its annotation and rectangle and loses its `/Dest` or its GoTo `/A` (both
+  optional in Table 176; a GoTo action's `/D` is required, so it cannot be set to `null`), and
+  `warnings` gives the count (`split_pdf`: per part). The same three calls now report exactly
+  12, 41 and 1,826. A name is looked up where §12.3.2.4 puts it — a name object in the catalog
+  `/Dests` dictionary, a byte string in the `/Dests` name tree — comparing bytes as Annex J.3.3
+  and J.3.4 require. GoToR and other actions, explicit destinations and other annotations are
+  left alone. Because the PDF 1.1 catalog `/Dests` is not carried over, a link that names its
+  destination with a name object always loses it.
+
+  Why it went unnoticed: #34 handled references to pages, and a name is not a reference; the
+  fixtures had no link written with a name.
+
+### Changed
+
+- **The UC differential oracle can measure all 29 specimens from a fresh clone** (#40).
+  `scripts/uc-oracle/fonts/LiberationSans-Regular.ttf` (the same file as pdfjs-dist's
+  `standard_fonts/LiberationSans-Regular.ttf`) and `scripts/uc-oracle/inputs/form-basic.pdf`
+  (rebuilt with `make-inputs.mjs`, which is deterministic) are now in the repository;
+  `NotoSansJP-Regular.otf` (4.5 MB) is not, and `scripts/uc-oracle/README.md` says where to get
+  it and its SHA-256. A missing font now says so and points to that README. The drift from the
+  lock (taken with 0.20.1) is attributed in `scripts/uc-oracle/drift-0.20.1-to-0.30.1.md`; the
+  lock itself is to be retaken where veraPDF runs. The package does not change.
+
 ## [0.30.1] - 2026-12-05
 
 Proposed version: 0.30.1. Documentation only; `dist/` is the same as 0.30.0.

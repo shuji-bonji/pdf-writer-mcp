@@ -422,7 +422,7 @@ async function carryNames(
 }
 
 /** 名前木（§7.9.6）の葉を、木を順に歩いた順に集める。キーと値は解決しない。 */
-async function nameTreeLeaves(
+export async function nameTreeLeaves(
   editor: PdfDocumentEditor,
   root: CosObject,
 ): Promise<Array<[CosObject, CosObject]>> {

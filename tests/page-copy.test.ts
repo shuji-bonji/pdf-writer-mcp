@@ -202,3 +202,110 @@ describe('page copy (#34)', () => {
     expect(link.lookup(PDFName.of('Dest'), PDFArray).get(0)).toBe(doc.getPage(3).ref);
   });
 });
+
+/**
+ * 名前で書いたリンク注釈（#38）の検体。5 ページ・`/Names /Dests` に `p1`〜`p5`（バイト列）、
+ * 目録の `/Dests` 辞書に `Chap`（名前オブジェクト、PDF 1.1）。1 ページ目に 4 つのリンク:
+ *   0: `/Dest (p4)`                       … 名前（バイト列）
+ *   1: `/A << /S /GoTo /D (p1) >>`        … GoTo の名前
+ *   2: `/A << /S /GoToR /F (other.pdf) /D (p2) >>` … 別のファイルの名前（触らない）
+ *   3: `/Dest /Chap`                      … 名前オブジェクト（目録の /Dests で引く）
+ */
+async function makeNamedLinkInput(path: string): Promise<void> {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const pages = [1, 2, 3, 4, 5].map((n) => {
+    const page = doc.addPage([300, 300]);
+    page.drawText(`Page ${n}`, { x: 20, y: 250, size: 18, font });
+    return page;
+  });
+  const ctx = doc.context;
+  const names: unknown[] = [];
+  for (const [i, p] of pages.entries())
+    names.push(PDFString.of(`p${i + 1}`), ctx.obj([p.ref, 'Fit']));
+  doc.catalog.set(
+    PDFName.of('Names'),
+    ctx.obj({ Dests: ctx.register(ctx.obj({ Names: names } as never)) }),
+  );
+  doc.catalog.set(PDFName.of('Dests'), ctx.obj({ Chap: [pages[4].ref, 'Fit'] }));
+  const rect = (i: number) => [10, 10 + i * 40, 100, 40 + i * 40];
+  const links = [
+    ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: rect(0), Dest: PDFString.of('p4') }),
+    ctx.obj({
+      Type: 'Annot',
+      Subtype: 'Link',
+      Rect: rect(1),
+      A: ctx.obj({ S: 'GoTo', D: PDFString.of('p1') }),
+    }),
+    ctx.obj({
+      Type: 'Annot',
+      Subtype: 'Link',
+      Rect: rect(2),
+      A: ctx.obj({ S: 'GoToR', F: PDFString.of('other.pdf'), D: PDFString.of('p2') }),
+    }),
+    ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: rect(3), Dest: PDFName.of('Chap') }),
+  ].map((l) => ctx.register(l as never));
+  pages[0].node.set(PDFName.of('Annots'), ctx.obj(links));
+  await writeFile(path, await doc.save({ useObjectStreams: false }));
+}
+
+/** 出力の 1 ページ目のリンク注釈を、`/Dest` と `/A` の有無と中身で並べる。 */
+function linksOfFirstPage(doc: PDFDocument) {
+  const annots = doc.getPage(0).node.lookup(PDFName.of('Annots'), PDFArray);
+  return Array.from({ length: annots.size() }, (_, i) => {
+    const link = annots.lookup(i, PDFDict);
+    const dest = link.lookup(PDFName.of('Dest'));
+    const action = link.lookupMaybe(PDFName.of('A'), PDFDict);
+    return {
+      dest: dest instanceof PDFString ? dest.decodeText() : (dest?.toString() ?? null),
+      action: action ? (action.get(PDFName.of('S'))?.toString() ?? null) : null,
+    };
+  });
+}
+
+describe('page copy: links to named destinations (#38)', () => {
+  let named: string;
+  beforeAll(async () => {
+    named = join(dir, 'named-links.pdf');
+    await makeNamedLinkInput(named);
+  });
+
+  it('SPEC-WRITER-PAGE-COPY-003: 名前が出力に無いリンクは行き先を外し、名前が残るリンクと名前以外のリンクは変えない', async () => {
+    const out = join(dir, 'named-p1.pdf');
+    const result = await extractPages(named, '1', { outputPath: out });
+    const doc = await load(out);
+    expect(linksOfFirstPage(doc)).toEqual([
+      { dest: null, action: null },
+      { dest: null, action: '/GoTo' },
+      { dest: null, action: '/GoToR' },
+      { dest: null, action: null },
+    ]);
+    expect(result.warnings ?? []).toContainEqual(
+      expect.stringMatching(/Removed the destination of 2 link annotation/),
+    );
+  });
+
+  it('SPEC-WRITER-PAGE-COPY-003: 名前がすべて出力に残るときは、バイト列の名前のリンクを変えない', async () => {
+    const out = join(dir, 'named-all.pdf');
+    const result = await mergePdfs([named], { outputPath: out });
+    const doc = await load(out);
+    expect(linksOfFirstPage(doc)).toEqual([
+      { dest: 'p4', action: null },
+      { dest: null, action: '/GoTo' },
+      { dest: null, action: '/GoToR' },
+      { dest: null, action: null },
+    ]);
+    expect(result.warnings ?? []).toContainEqual(
+      expect.stringMatching(/Removed the destination of 1 link annotation/),
+    );
+  });
+
+  it('SPEC-WRITER-PAGE-COPY-003: split_pdf は、パートごとに外したリンクの数を書く', async () => {
+    const result = await splitPdf(named, ['1', '2-5'], dir, 'named-part', {});
+    const first = await load(result.files[0].path);
+    expect(
+      linksOfFirstPage(first).filter((l) => l.dest === null && l.action === null),
+    ).toHaveLength(2);
+    expect(result.warnings ?? []).toContainEqual(expect.stringMatching(/part 1: 2/));
+  });
+});
