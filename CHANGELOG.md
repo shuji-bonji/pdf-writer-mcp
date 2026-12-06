@@ -2,6 +2,44 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.31.1] - 2026-12-07
+
+Proposed version: 0.31.1. **normativepdf 0.10.1 → 0.10.2.** Tool inputs do not change.
+
+### Fixed
+
+- **Copying every page of a large document ran out of memory** (#39). On S1000D Issue 7
+  (56,107,163 bytes, 3,700 pages), `delete_pages "1"` and `extract_pages "1-3700"` failed with a
+  1,536 MiB heap limit and needed about 2,150 MiB of memory at 2,048 MiB (0.30.1). The cause was
+  in normativepdf (normativepdf#10), not in this server: `ByteWriter` held every piece it was
+  given as its own `Uint8Array`, and wrote names and literal strings one array per byte, so
+  `save()` alone grew the heap from 159 MiB to about 1.9 GB. normativepdf 0.10.2 packs small
+  writes into 64 KiB blocks; the bytes written do not change. The issue's guess — that the
+  input, the output and the serialized bytes were all in memory at once — was wrong: after the
+  pages are copied the heap holds 159 MiB.
+
+  Measured with this release (Linux x64, Node 22.23.5, one run each; peak heap is the highest
+  `--trace-gc` reported before a collection):
+
+  | Call | Heap limit | Result |
+  | --- | --- | --- |
+  | `delete_pages "1"` | default | 6.4 s, peak heap 255 MB, max RSS 510 MiB, 65,616,775 bytes |
+  | `delete_pages "1"` | 256 MiB | 3.9 s, max RSS 485 MiB |
+  | `extract_pages "1-3700"` | default | 3.2 s, peak heap 252 MB, max RSS 511 MiB, 65,696,031 bytes |
+  | `extract_pages "1-3700"` | 256 MiB | 3.7 s, max RSS 487 MiB |
+
+  `qpdf --check` finds no errors in the outputs. Memory is now about 9 times the input rather than
+  39 times. `reorder_pages` and `merge_pdfs` go through the same `save()` and were not measured.
+
+  Why it went unnoticed: tests check the bytes written, not the memory used to write them, and
+  no fixture is large enough for the difference to show.
+
+### Changed
+
+- **normativepdf 0.10.2.** The UC oracle (29 specimens, 39 output files, same `dist/`, only
+  normativepdf swapped, `SOURCE_DATE_EPOCH` fixed): all 39 output files are byte-identical to
+  the ones written with normativepdf 0.10.1, and so are the tool responses.
+
 ## [0.31.0] - 2026-12-06
 
 Proposed version: 0.31.0. OpenSpec change `page-copy-named-links` (SPEC-WRITER-PAGE-COPY-003),
