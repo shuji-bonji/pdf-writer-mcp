@@ -406,6 +406,28 @@ describe('親ツリーに足すときに変えないこと（仕様 ID の無い
     expect(structParents(doc)).toEqual([0]);
   });
 
+  it('増分更新（preserveSignatures）でも、Kids の形の親ツリーに 1 項目を足し、元のバイト列を変えない', async () => {
+    const input = await reshaped(await taggedBase('inc-base.pdf'), 'inc-kids.pdf');
+    const outputPath = join(dir, 'inc-out.pdf');
+    const result = await handleAddAnnotation({
+      inputPath: input,
+      page: 1,
+      type: 'square',
+      rect: RECT,
+      alt: 'box',
+      preserveSignatures: true,
+      outputPath,
+    });
+    expect(result.incremental).toBe(true);
+    const before = readFileSync(input);
+    const after = readFileSync(outputPath);
+    expect(Buffer.compare(after.subarray(0, before.length), before)).toBe(0);
+    const read = await tree(outputPath);
+    expect(read.entries.map((e) => e.key)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(read.rootKeys).toEqual(['Kids']);
+    expect(read.badLimits).toBe(0);
+  });
+
   it('構造木の根の直下に要素が無い文書では、根の /K に足し、親ツリーにも 1 項目を足す', async () => {
     const base = await load(await reshaped(await taggedBase('rootk-base.pdf'), 'rootk-kids.pdf'));
     base.catalog.lookup(PDFName.of('StructTreeRoot'), PDFDict).delete(PDFName.of('K'));
