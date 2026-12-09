@@ -19,7 +19,6 @@
 
 import {
   COS_NULL,
-  type CosArray,
   type CosDict,
   type CosObject,
   type CosRef,
@@ -28,6 +27,7 @@ import {
   type PdfDocumentEditor,
 } from 'normativepdf';
 import { arr, dict, int, name, textString } from './cos.js';
+import { addParentTreeEntry } from './parent-tree.js';
 import { isTaggedDoc } from './tagged-cos.js';
 
 export interface AppendAnnotResult {
@@ -85,51 +85,6 @@ async function withKid(editor: PdfDocumentEditor, parent: CosDict, kid: CosRef):
   return { kind: 'dict', entries };
 }
 
-/** 次に使える ParentTree の鍵（`/ParentTreeNextKey` が無ければ実データから算出）。 */
-async function nextParentTreeKey(editor: PdfDocumentEditor, root: CosDict): Promise<number> {
-  const declared = await editor.resolve(dictGet(root, 'ParentTreeNextKey') ?? COS_NULL);
-  if (declared.kind === 'integer') return declared.value;
-
-  const nums = await parentTreeNums(editor, root);
-  if (nums === undefined) return 0;
-  let max = -1;
-  for (let i = 0; i < nums.items.length; i += 2) {
-    const key = await editor.resolve(nums.items[i] as CosObject);
-    if (key.kind === 'integer') max = Math.max(max, key.value);
-  }
-  return max + 1;
-}
-
-async function parentTreeNums(
-  editor: PdfDocumentEditor,
-  root: CosDict,
-): Promise<CosArray | undefined> {
-  const pt = await editor.resolve(dictGet(root, 'ParentTree') ?? COS_NULL);
-  if (pt.kind !== 'dict') return undefined;
-  const nums = await editor.resolve(dictGet(pt, 'Nums') ?? COS_NULL);
-  return nums.kind === 'array' ? nums : undefined;
-}
-
-/** `/Nums` に鍵の昇順を保って `[key, value]` を挿す（§7.9.7 は昇順を求める）。 */
-async function insertIntoNums(
-  editor: PdfDocumentEditor,
-  nums: CosArray,
-  key: number,
-  value: CosRef,
-): Promise<CosArray> {
-  const items = [...nums.items];
-  let insertAt = items.length;
-  for (let i = 0; i < items.length; i += 2) {
-    const k = await editor.resolve(items[i] as CosObject);
-    if (k.kind === 'integer' && k.value > key) {
-      insertAt = i;
-      break;
-    }
-  }
-  items.splice(insertAt, 0, int(key), value);
-  return arr(items);
-}
-
 /**
  * 指定タグの構造要素を Document 直下に足し、OBJR で対象を参照し、
  * ParentTree / `/StructParent` / `/Tabs` を整える。
@@ -185,49 +140,29 @@ export async function appendObjRefToStructTree(
     elemRef.generationNumber,
   );
 
-  // 親の `/K` に足す。親が root 自身なら root ごと書き戻す（下でまとめて書く）
+  // 親の `/K` に足す。親が root 自身のときは、root に `/K` を書いてから親ツリーに足す
+  // （親ツリーに足す処理が root を読み直して `/ParentTreeNextKey` を書くため）
   const parentWithKid = await withKid(editor, parentDict, elemRef);
   if (document !== undefined) {
     editor.set(parentRef.objectNumber, parentWithKid, parentRef.generationNumber);
   }
-
-  const key = await nextParentTreeKey(editor, root);
-  const nums = await parentTreeNums(editor, root);
-
-  // root は必ず変わる（`/ParentTreeNextKey`。親が root なら `/K` も）
-  const rootEntries = new Map<string, CosObject>(
-    (document === undefined ? parentWithKid : root).entries,
-  );
-
-  if (nums !== undefined) {
-    const updated = await insertIntoNums(editor, nums, key, elemRef);
-    const ptRaw = dictGetRaw(root, 'ParentTree');
-    const pt = ptRaw === undefined ? COS_NULL : await editor.resolve(ptRaw);
-    const numsRaw = pt.kind === 'dict' ? dictGetRaw(pt, 'Nums') : undefined;
-
-    if (numsRaw !== undefined && numsRaw.kind === 'ref') {
-      editor.set(numsRaw.objectNumber, updated, numsRaw.generationNumber);
-    } else if (ptRaw !== undefined && ptRaw.kind === 'ref' && pt.kind === 'dict') {
-      const ptEntries = new Map<string, CosObject>(pt.entries);
-      ptEntries.set('Nums', updated);
-      editor.set(ptRaw.objectNumber, { kind: 'dict', entries: ptEntries }, ptRaw.generationNumber);
-    } else if (pt.kind === 'dict') {
-      const ptEntries = new Map<string, CosObject>(pt.entries);
-      ptEntries.set('Nums', updated);
-      rootEntries.set('ParentTree', { kind: 'dict', entries: ptEntries });
+  const rootNow = document === undefined ? parentWithKid : root;
+  if (document === undefined || dictGetRaw(rootNow, 'ParentTree') === undefined) {
+    const rootEntries = new Map<string, CosObject>(rootNow.entries);
+    if (dictGetRaw(rootNow, 'ParentTree') === undefined) {
+      // 親ツリーが無い文書には、今までどおり間接オブジェクトで置く（項目は下で足す）
+      rootEntries.set('ParentTree', await editor.allocate(dict([['Nums', arr([])]])));
     }
-  } else {
-    // ParentTree が無い（または `/Kids` 形式）なら平坦な `/Nums` を新設する
-    const created = await editor.allocate(dict([['Nums', arr([int(key), elemRef])]]));
-    rootEntries.set('ParentTree', created);
+    editor.set(
+      structRootRaw.objectNumber,
+      { kind: 'dict', entries: rootEntries },
+      structRootRaw.generationNumber,
+    );
   }
 
-  rootEntries.set('ParentTreeNextKey', int(key + 1));
-  editor.set(
-    structRootRaw.objectNumber,
-    { kind: 'dict', entries: rootEntries },
-    structRootRaw.generationNumber,
-  );
+  // 親ツリーの形（根が `/Nums` か `/Kids` か）を保ったまま 1 項目足す（#41）。
+  // 条文に合わない木なら、ここで INVALID_PDF になり、何も保存されない
+  const key = await addParentTreeEntry(editor, structRootRaw, elemRef);
 
   // 注釈側に `/StructParent`（R-14.7.5.4-12）
   const target = await editor.resolve(targetRef);

@@ -28,6 +28,8 @@ import {
   type PdfDocumentEditor,
 } from 'normativepdf';
 
+import { removeParentTreeEntries } from './parent-tree.js';
+
 const refKey = (ref: CosRef): string => `${ref.objectNumber} ${ref.generationNumber}`;
 
 /**
@@ -50,38 +52,14 @@ export async function detachStructElements(
   const root = await editor.resolve(structRootRaw);
   if (root.kind !== 'dict') return [];
 
-  const ptRaw = dictGetRaw(root, 'ParentTree');
-  if (ptRaw === undefined) return [];
-  const pt = await editor.resolve(ptRaw);
-  if (pt.kind !== 'dict') return [];
-  const numsRaw = dictGetRaw(pt, 'Nums');
-  if (numsRaw === undefined) return [];
-  const nums = await editor.resolve(numsRaw);
-  if (nums.kind !== 'array') return [];
-
-  const wanted = new Set(structParentKeys);
-  const detached: CosRef[] = [];
-  const keptNums: CosObject[] = [];
-  for (let i = 0; i + 1 < nums.items.length; i += 2) {
-    const key = await editor.resolve(nums.items[i] as CosObject);
-    const value = nums.items[i + 1] as CosObject;
-    if (key.kind === 'integer' && wanted.has(key.value) && value.kind === 'ref') {
-      detached.push(value);
-      continue; // ParentTree から外す
-    }
-    keptNums.push(nums.items[i] as CosObject, value);
-  }
+  // 親ツリーの形（根が `/Nums` か `/Kids` か）にかかわらず、鍵の項目を外す（#41）。
+  // 条文に合わない木なら INVALID_PDF になり、何も保存されない
+  const { elements: detached, orphaned } = await removeParentTreeEntries(
+    editor,
+    structRootRaw,
+    structParentKeys,
+  );
   if (detached.length === 0) return [];
-
-  // `/Nums` を書き戻す
-  const nextNums: CosObject = { kind: 'array', items: keptNums };
-  if (numsRaw.kind === 'ref') {
-    editor.set(numsRaw.objectNumber, nextNums, numsRaw.generationNumber);
-  } else if (ptRaw.kind === 'ref') {
-    const entries = new Map<string, CosObject>(pt.entries);
-    entries.set('Nums', nextNums);
-    editor.set(ptRaw.objectNumber, { kind: 'dict', entries }, ptRaw.generationNumber);
-  }
 
   // それぞれの `/P`（親）の `/K` から外す
   const doomed = new Set(detached.map(refKey));
@@ -102,8 +80,9 @@ export async function detachStructElements(
   // 親が StructTreeRoot 自身のこともある
   await removeKids(editor, structRootRaw, doomed);
 
-  // OBJR も間接オブジェクトなので、外した要素の `/K` ごと消す相手に加える
-  const out = [...detached];
+  // OBJR も間接オブジェクトなので、外した要素の `/K` ごと消す相手に加える。
+  // 項目が無くなって親の `/Kids` から外れた葉も、どこからも参照されないので消す
+  const out = [...detached, ...orphaned];
   for (const ref of detached) {
     const elem = await editor.resolve(ref);
     if (elem.kind !== 'dict') continue;

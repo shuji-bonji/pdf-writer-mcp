@@ -30,6 +30,8 @@ export interface ReshapeOptions {
   readonly nextKey?: number | null;
   /** 最初の葉の `/Limits` の上限を、実際の鍵より大きくする（R-7.9.6-15 に反する形） */
   readonly breakLimits?: boolean;
+  /** 最後の葉の `/Limits` を、その葉のどの鍵も入らない範囲にする（`/Limits` に従うと、その葉の鍵が引けない形） */
+  readonly hideLastLeaf?: boolean;
   /** `/Kids` の形にせず、根の `/Nums` のままにする（`nextKey` だけを変えたいとき） */
   readonly keepFlat?: boolean;
 }
@@ -46,7 +48,8 @@ export async function reshapeParentTree(
   const catalog = await editor.getCatalog();
   if (catalog.kind !== 'dict') throw new Error('no catalog');
   const structRootRef = dictGetRaw(catalog, 'StructTreeRoot');
-  if (structRootRef?.kind !== 'ref') throw new Error('the fixture needs an indirect /StructTreeRoot');
+  if (structRootRef?.kind !== 'ref')
+    throw new Error('the fixture needs an indirect /StructTreeRoot');
   const structRoot = await editor.resolve(structRootRef);
   if (structRoot.kind !== 'dict') throw new Error('no structure tree root');
   const treeRef = dictGetRaw(structRoot, 'ParentTree');
@@ -54,7 +57,8 @@ export async function reshapeParentTree(
   const tree = await editor.resolve(treeRef);
   if (tree.kind !== 'dict') throw new Error('no parent tree');
   const nums = await editor.resolve(dictGet(tree, 'Nums') ?? { kind: 'null' });
-  if (nums.kind !== 'array') throw new Error('the fixture needs a parent tree with /Nums in its root');
+  if (nums.kind !== 'array')
+    throw new Error('the fixture needs a parent tree with /Nums in its root');
 
   const pairs: { key: number; value: CosObject }[] = [];
   for (let i = 0; i + 1 < nums.items.length; i += 2) {
@@ -71,9 +75,10 @@ export async function reshapeParentTree(
       const lo = (slice[0] as { key: number }).key;
       const hi = (slice[slice.length - 1] as { key: number }).key;
       const statedHi = options.breakLimits === true && i === 0 ? hi + 100 : hi;
+      const hidden = options.hideLastLeaf === true && i + leafSize >= pairs.length;
       const ref = await editor.allocate(
         dict([
-          ['Limits', arr([int(lo), int(statedHi)])],
+          ['Limits', arr(hidden ? [int(hi + 1000), int(hi + 1000)] : [int(lo), int(statedHi)])],
           ['Nums', arr(slice.flatMap((p) => [int(p.key), p.value]))],
         ]),
       );
@@ -87,7 +92,10 @@ export async function reshapeParentTree(
       middles.push(
         await editor.allocate(
           dict([
-            ['Limits', arr([int(lo), int(options.breakLimits === true && i === 0 ? hi + 100 : hi)])],
+            [
+              'Limits',
+              arr([int(lo), int(options.breakLimits === true && i === 0 ? hi + 100 : hi)]),
+            ],
             ['Kids', arr(slice.map((leaf) => leaf.ref))],
           ]),
         ),
@@ -167,7 +175,10 @@ export function readParentTreeWithPdfLib(doc: PDFDocument): ReadParentTree {
   visit(rootDict, true);
   const next = structRoot.lookup(PDFName.of('ParentTreeNextKey'));
   return {
-    root: rootRaw instanceof PDFRef ? `${rootRaw.objectNumber} ${rootRaw.generationNumber} R` : 'direct',
+    root:
+      rootRaw instanceof PDFRef
+        ? `${rootRaw.objectNumber} ${rootRaw.generationNumber} R`
+        : 'direct',
     rootKeys: rootDict.keys().map((k) => k.decodeText()),
     nodes,
     entries,

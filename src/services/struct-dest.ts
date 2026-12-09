@@ -20,37 +20,11 @@ import {
   type CosRef,
   dictGet,
   dictGetRaw,
+  lookupNumberTree,
   type PdfDocumentEditor,
 } from 'normativepdf';
 
 const COS_NULL: CosObject = { kind: 'null' };
-
-/** 数の木（§7.9.7）から鍵の値を引く。`/Nums` と `/Kids` のどちらの形でも辿る */
-async function numberTreeLookup(
-  editor: PdfDocumentEditor,
-  node: CosObject,
-  key: number,
-  depth = 0,
-): Promise<CosObject | undefined> {
-  if (depth > 32) return undefined;
-  const resolved = await editor.resolve(node);
-  if (resolved.kind !== 'dict') return undefined;
-  const nums = await editor.resolve(dictGet(resolved, 'Nums') ?? COS_NULL);
-  if (nums.kind === 'array') {
-    for (let i = 0; i + 1 < nums.items.length; i += 2) {
-      const k = await editor.resolve(nums.items[i] as CosObject);
-      if (k.kind === 'integer' && k.value === key) return nums.items[i + 1];
-    }
-  }
-  const kids = await editor.resolve(dictGet(resolved, 'Kids') ?? COS_NULL);
-  if (kids.kind === 'array') {
-    for (const kid of kids.items) {
-      const found = await numberTreeLookup(editor, kid, key, depth + 1);
-      if (found !== undefined) return found;
-    }
-  }
-  return undefined;
-}
 
 const sameRef = (a: CosObject | undefined, b: CosRef): boolean =>
   a?.kind === 'ref' &&
@@ -106,9 +80,11 @@ export async function structureElementForPage(
   if (key.kind !== 'integer') return undefined;
   const parentTree = dictGetRaw(structTreeRoot, 'ParentTree');
   if (parentTree === undefined) return undefined;
-  const value = await numberTreeLookup(editor, parentTree, key.value);
-  if (value === undefined) return undefined;
-  const parents = await editor.resolve(value);
+  // 数の木（§7.9.7）を `/Limits` に従って引く（SPEC-WRITER-STRUCT-PARENT-TREE-005）。
+  // 引けなければ undefined を返し、呼び出し側がページの行き先にする
+  const found = await lookupNumberTree(editor, parentTree, key.value);
+  if (!found.found) return undefined;
+  const parents = await editor.resolve(found.value);
   if (parents.kind !== 'array') return undefined;
 
   const tried = new Set<number>();

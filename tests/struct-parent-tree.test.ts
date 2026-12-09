@@ -12,15 +12,7 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  PDFArray,
-  PDFDict,
-  PDFDocument,
-  PDFName,
-  PDFNumber,
-  PDFRef,
-  StandardFonts,
-} from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef, StandardFonts } from 'pdf-lib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PdfWriterError } from '../src/errors.js';
 import {
@@ -72,7 +64,11 @@ async function taggedBase(name: string, pdfua2 = false): Promise<string> {
 }
 
 /** 親ツリーを組み替えた検体を書き、そのパスを返す */
-async function reshaped(source: string, name: string, options: ReshapeOptions = {}): Promise<string> {
+async function reshaped(
+  source: string,
+  name: string,
+  options: ReshapeOptions = {},
+): Promise<string> {
   const path = join(dir, name);
   writeFileSync(path, await reshapeParentTree(readFileSync(source), options));
   return path;
@@ -142,7 +138,14 @@ describe('SPEC-WRITER-STRUCT-PARENT-TREE-001 構造木に要素を足すツー�
     expect(before.entries.map((e) => e.key)).toEqual([0, 1, 2, 3, 4]);
 
     const outputPath = join(dir, 'kids-out.pdf');
-    await handleAddAnnotation({ inputPath: input, page: 1, type: 'square', rect: RECT, alt: 'box', outputPath });
+    await handleAddAnnotation({
+      inputPath: input,
+      page: 1,
+      type: 'square',
+      rect: RECT,
+      alt: 'box',
+      outputPath,
+    });
     const after = await tree(outputPath);
     expect(after.entries.map((e) => e.key)).toEqual([0, 1, 2, 3, 4, 5]);
     expect(after.entries.slice(0, 5)).toEqual(before.entries);
@@ -157,7 +160,14 @@ describe('SPEC-WRITER-STRUCT-PARENT-TREE-001 構造木に要素を足すツー�
     const before = await tree(input);
     expect(before.rootKeys).toEqual(['Nums']);
     const outputPath = join(dir, 'nums-out.pdf');
-    await handleAddAnnotation({ inputPath: input, page: 1, type: 'square', rect: RECT, alt: 'box', outputPath });
+    await handleAddAnnotation({
+      inputPath: input,
+      page: 1,
+      type: 'square',
+      rect: RECT,
+      alt: 'box',
+      outputPath,
+    });
     const after = await tree(outputPath);
     expect(after.entries).toHaveLength(before.entries.length + 1);
     expect(after.entries.slice(0, before.entries.length)).toEqual(before.entries);
@@ -180,10 +190,19 @@ describe('SPEC-WRITER-STRUCT-PARENT-TREE-001 構造木に要素を足すツー�
 
 describe('SPEC-WRITER-STRUCT-PARENT-TREE-002 足す項目の鍵は ParentTreeNextKey から払い出し、対象の StructParent と一致させる', () => {
   it('SPEC-WRITER-STRUCT-PARENT-TREE-002 ParentTreeNextKey が無く Kids の形の文書で、すでにある鍵と重ならない鍵を使う', async () => {
-    const input = await reshaped(await taggedBase('nokey-base.pdf'), 'nokey.pdf', { nextKey: null });
+    const input = await reshaped(await taggedBase('nokey-base.pdf'), 'nokey.pdf', {
+      nextKey: null,
+    });
     expect((await tree(input)).nextKey).toBeUndefined();
     const outputPath = join(dir, 'nokey-out.pdf');
-    await handleAddAnnotation({ inputPath: input, page: 1, type: 'square', rect: RECT, alt: 'box', outputPath });
+    await handleAddAnnotation({
+      inputPath: input,
+      page: 1,
+      type: 'square',
+      rect: RECT,
+      alt: 'box',
+      outputPath,
+    });
     const doc = await load(outputPath);
     const after = readParentTreeWithPdfLib(doc);
     expect(structParents(doc)).toEqual([5]);
@@ -199,7 +218,14 @@ describe('SPEC-WRITER-STRUCT-PARENT-TREE-002 足す項目の鍵は ParentTreeNex
     const input = await reshaped(await taggedBase('twice-base.pdf'), 'twice.pdf');
     const mid = join(dir, 'twice-1.pdf');
     const outputPath = join(dir, 'twice-2.pdf');
-    await handleAddAnnotation({ inputPath: input, page: 1, type: 'square', rect: RECT, alt: 'one', outputPath: mid });
+    await handleAddAnnotation({
+      inputPath: input,
+      page: 1,
+      type: 'square',
+      rect: RECT,
+      alt: 'one',
+      outputPath: mid,
+    });
     await handleAddAnnotation({
       inputPath: mid,
       page: 1,
@@ -225,7 +251,14 @@ describe('SPEC-WRITER-STRUCT-PARENT-TREE-003 親ツリーが条文に合わな�
     });
     const outputPath = join(dir, 'lowkey-out.pdf');
     const error = await refusal(
-      handleAddAnnotation({ inputPath: input, page: 1, type: 'square', rect: RECT, alt: 'box', outputPath }),
+      handleAddAnnotation({
+        inputPath: input,
+        page: 1,
+        type: 'square',
+        rect: RECT,
+        alt: 'box',
+        outputPath,
+      }),
     );
     expect(error.code).toBe('INVALID_PDF');
     expect(error.message).toMatch(/parent tree/i);
@@ -235,11 +268,20 @@ describe('SPEC-WRITER-STRUCT-PARENT-TREE-003 親ツリーが条文に合わな�
   });
 
   it('SPEC-WRITER-STRUCT-PARENT-TREE-003 Limits が下の鍵と合わない親ツリーの文書に注釈を足そうとすると INVALID_PDF', async () => {
-    const input = await reshaped(await taggedBase('limits-base.pdf'), 'limits.pdf', { breakLimits: true });
+    const input = await reshaped(await taggedBase('limits-base.pdf'), 'limits.pdf', {
+      breakLimits: true,
+    });
     expect((await tree(input)).badLimits).toBeGreaterThan(0);
     const outputPath = join(dir, 'limits-out.pdf');
     const error = await refusal(
-      handleAddAnnotation({ inputPath: input, page: 1, type: 'square', rect: RECT, alt: 'box', outputPath }),
+      handleAddAnnotation({
+        inputPath: input,
+        page: 1,
+        type: 'square',
+        rect: RECT,
+        alt: 'box',
+        outputPath,
+      }),
     );
     expect(error.code).toBe('INVALID_PDF');
     expect(error.options.detail?.anomalies).toContain('limits-mismatch');
@@ -247,7 +289,10 @@ describe('SPEC-WRITER-STRUCT-PARENT-TREE-003 親ツリーが条文に合わな�
   });
 
   it('SPEC-WRITER-STRUCT-PARENT-TREE-003 Limits が合わない親ツリーの文書のフォームは、タグ付けも焼き込みも断る', async () => {
-    const withForm = await withTwoWidgets(await taggedBase('bad-form-base.pdf'), 'bad-form-flat.pdf');
+    const withForm = await withTwoWidgets(
+      await taggedBase('bad-form-base.pdf'),
+      'bad-form-flat.pdf',
+    );
     const tagged = join(dir, 'bad-form-tagged.pdf');
     await handleTagFormFields({ inputPath: withForm, outputPath: tagged });
     const broken = await reshaped(tagged, 'bad-form-broken.pdf', { breakLimits: true });
@@ -266,11 +311,33 @@ describe('SPEC-WRITER-STRUCT-PARENT-TREE-003 親ツリーが条文に合わな�
     expect(existsSync(tagOut)).toBe(false);
   });
 
+  it('SPEC-WRITER-STRUCT-PARENT-TREE-003 ウィジェットの鍵が Limits に従うと引けない親ツリーでも、焼き込みは黙って進めずに断る', async () => {
+    const withForm = await withTwoWidgets(await taggedBase('hidden-base.pdf'), 'hidden-flat.pdf');
+    const tagged = join(dir, 'hidden-tagged.pdf');
+    await handleTagFormFields({ inputPath: withForm, outputPath: tagged });
+    // ウィジェットの鍵 5・6 を持つ最後の葉の /Limits を、どちらの鍵も入らない範囲にする。
+    // 鍵を引くだけでは 2 つとも「項目が無い」になり、Form 要素を外さないまま焼き込んでしまう
+    const input = await reshaped(tagged, 'hidden-kids.pdf', { leafSize: 5, hideLastLeaf: true });
+    const outputPath = join(dir, 'hidden-out.pdf');
+    const error = await refusal(
+      handleFlattenForm({ inputPath: input, outputPath, allowBreakingTags: true }),
+    );
+    expect(error.code).toBe('INVALID_PDF');
+    expect(error.options.detail?.anomalies).toContain('limits-mismatch');
+    expect(existsSync(outputPath)).toBe(false);
+  });
+
   it('SPEC-WRITER-STRUCT-PARENT-TREE-003 タグの無い文書には今までどおり注釈を足せる', async () => {
     const input = join(dir, 'untagged.pdf');
     await handleCreateTextPdf({ text: 'plain', title: 'Untagged', outputPath: input });
     const outputPath = join(dir, 'untagged-out.pdf');
-    await handleAddAnnotation({ inputPath: input, page: 1, type: 'square', rect: RECT, outputPath });
+    await handleAddAnnotation({
+      inputPath: input,
+      page: 1,
+      type: 'square',
+      rect: RECT,
+      outputPath,
+    });
     const doc = await load(outputPath);
     expect((doc.getPage(0).node.lookup(PDFName.of('Annots')) as PDFArray).size()).toBe(1);
   });
@@ -288,6 +355,18 @@ describe('SPEC-WRITER-STRUCT-PARENT-TREE-004 フォームを焼き込むとき�
     expect(before.entries.map((e) => e.key)).toEqual([0, 1, 2, 3, 4, 5, 6]);
     expect(countElements(await load(input), 'Form')).toBe(2);
 
+    // 鍵 6 だけを持つ最後の葉（根 → 最後の中間の節 → その最後の子）
+    const inputDoc = await load(input);
+    const middles = inputDoc.catalog
+      .lookup(PDFName.of('StructTreeRoot'), PDFDict)
+      .lookup(PDFName.of('ParentTree'), PDFDict)
+      .lookup(PDFName.of('Kids'), PDFArray);
+    const lastLeaves = middles
+      .lookup(middles.size() - 1, PDFDict)
+      .lookup(PDFName.of('Kids'), PDFArray);
+    const lastLeaf = lastLeaves.get(lastLeaves.size() - 1) as PDFRef;
+    expect(inputDoc.context.lookup(lastLeaf)).toBeInstanceOf(PDFDict);
+
     const outputPath = join(dir, 'flat-out.pdf');
     await handleFlattenForm({ inputPath: input, outputPath, allowBreakingTags: true });
     const doc = await load(outputPath);
@@ -297,6 +376,58 @@ describe('SPEC-WRITER-STRUCT-PARENT-TREE-004 フォームを焼き込むとき�
     expect(after.badLimits).toBe(0);
     expect(after.nodes).toBeLessThan(before.nodes);
     expect(countElements(doc, 'Form')).toBe(0);
+    // 項目が無くなった葉は、親の /Kids から外れるだけでなく、オブジェクトも消える
+    expect(doc.context.lookup(lastLeaf)).toBeUndefined();
+  });
+});
+
+describe('親ツリーに足すときに変えないこと（仕様 ID の無い回帰）', () => {
+  it('親ツリーの無いタグ付きの文書には、間接オブジェクトの親ツリーを置いて 1 項目を足す', async () => {
+    const base = await load(await taggedBase('nopt-base.pdf'));
+    const structRoot = base.catalog.lookup(PDFName.of('StructTreeRoot'), PDFDict);
+    structRoot.delete(PDFName.of('ParentTree'));
+    structRoot.delete(PDFName.of('ParentTreeNextKey'));
+    const input = join(dir, 'nopt.pdf');
+    writeFileSync(input, await base.save({ useObjectStreams: false }));
+    const outputPath = join(dir, 'nopt-out.pdf');
+    await handleAddAnnotation({
+      inputPath: input,
+      page: 1,
+      type: 'square',
+      rect: RECT,
+      alt: 'box',
+      outputPath,
+    });
+    const doc = await load(outputPath);
+    const after = readParentTreeWithPdfLib(doc);
+    expect(after.root).not.toBe('direct');
+    expect(after.entries.map((e) => e.key)).toEqual([0]);
+    expect(after.nextKey).toBe(1);
+    expect(structParents(doc)).toEqual([0]);
+  });
+
+  it('構造木の根の直下に要素が無い文書では、根の /K に足し、親ツリーにも 1 項目を足す', async () => {
+    const base = await load(await reshaped(await taggedBase('rootk-base.pdf'), 'rootk-kids.pdf'));
+    base.catalog.lookup(PDFName.of('StructTreeRoot'), PDFDict).delete(PDFName.of('K'));
+    const input = join(dir, 'rootk.pdf');
+    writeFileSync(input, await base.save({ useObjectStreams: false }));
+    const outputPath = join(dir, 'rootk-out.pdf');
+    await handleAddAnnotation({
+      inputPath: input,
+      page: 1,
+      type: 'square',
+      rect: RECT,
+      alt: 'box',
+      outputPath,
+    });
+    const doc = await load(outputPath);
+    const structRoot = doc.catalog.lookup(PDFName.of('StructTreeRoot'), PDFDict);
+    const kid = structRoot.lookup(PDFName.of('K'), PDFDict);
+    expect((kid.lookup(PDFName.of('S')) as PDFName).decodeText()).toBe('Annot');
+    const after = readParentTreeWithPdfLib(doc);
+    expect(after.entries.map((e) => e.key)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(after.nextKey).toBe(6);
+    expect(after.rootKeys).toEqual(['Kids']);
   });
 });
 
@@ -307,7 +438,11 @@ describe('SPEC-WRITER-STRUCT-PARENT-TREE-005 しおりの行き先にする構�
   it('SPEC-WRITER-STRUCT-PARENT-TREE-005 Kids の形の親ツリーを持つ PDF/UA-2 の文書で、しおりが構造要素を指す', async () => {
     const input = await reshaped(await taggedBase('bm-base.pdf', true), 'bm-kids.pdf');
     const outputPath = join(dir, 'bm-kids-out.pdf');
-    await handleAddBookmarks({ inputPath: input, bookmarks: [{ title: 'Third', page: 3 }], outputPath });
+    await handleAddBookmarks({
+      inputPath: input,
+      bookmarks: [{ title: 'Third', page: 3 }],
+      outputPath,
+    });
     const doc = await load(outputPath);
     const action = firstItem(doc).lookup(PDFName.of('A'), PDFDict);
     const element = doc.context.lookup(action.lookup(PDFName.of('SD'), PDFArray).get(0), PDFDict);
@@ -316,12 +451,18 @@ describe('SPEC-WRITER-STRUCT-PARENT-TREE-005 しおりの行き先にする構�
   });
 
   it('SPEC-WRITER-STRUCT-PARENT-TREE-005 ページの鍵が親ツリーに無い文書では、しおりはページを指す', async () => {
-    const base = await load(await reshaped(await taggedBase('bm-miss-base.pdf', true), 'bm-miss-kids.pdf'));
+    const base = await load(
+      await reshaped(await taggedBase('bm-miss-base.pdf', true), 'bm-miss-kids.pdf'),
+    );
     base.getPage(2).node.set(PDFName.of('StructParents'), PDFNumber.of(99));
     const input = join(dir, 'bm-miss.pdf');
     writeFileSync(input, await base.save({ useObjectStreams: false }));
     const outputPath = join(dir, 'bm-miss-out.pdf');
-    await handleAddBookmarks({ inputPath: input, bookmarks: [{ title: 'Third', page: 3 }], outputPath });
+    await handleAddBookmarks({
+      inputPath: input,
+      bookmarks: [{ title: 'Third', page: 3 }],
+      outputPath,
+    });
     const doc = await load(outputPath);
     const item = firstItem(doc);
     expect(item.has(PDFName.of('A'))).toBe(false);
@@ -329,7 +470,9 @@ describe('SPEC-WRITER-STRUCT-PARENT-TREE-005 しおりの行き先にする構�
   });
 
   it('SPEC-WRITER-STRUCT-PARENT-TREE-005 Limits の範囲に鍵が入らない親ツリーでは、エラーにせずページを指す', async () => {
-    const base = await load(await reshaped(await taggedBase('bm-lim-base.pdf', true), 'bm-lim-kids.pdf'));
+    const base = await load(
+      await reshaped(await taggedBase('bm-lim-base.pdf', true), 'bm-lim-kids.pdf'),
+    );
     // 鍵 2 を持つ葉の /Limits を [3 3] に書き換える。項目はあるが、/Limits に従うと引けない
     const parent = readParentTreeWithPdfLib(base);
     expect(parent.entries.map((e) => e.key)).toContain(2);
@@ -343,7 +486,11 @@ describe('SPEC-WRITER-STRUCT-PARENT-TREE-005 しおりの行き先にする構�
     const input = join(dir, 'bm-lim.pdf');
     writeFileSync(input, await base.save({ useObjectStreams: false }));
     const outputPath = join(dir, 'bm-lim-out.pdf');
-    await handleAddBookmarks({ inputPath: input, bookmarks: [{ title: 'Third', page: 3 }], outputPath });
+    await handleAddBookmarks({
+      inputPath: input,
+      bookmarks: [{ title: 'Third', page: 3 }],
+      outputPath,
+    });
     const item = firstItem(await load(outputPath));
     expect(item.has(PDFName.of('A'))).toBe(false);
     expect(item.has(PDFName.of('Dest'))).toBe(true);
