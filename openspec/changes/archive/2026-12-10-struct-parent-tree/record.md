@@ -6,7 +6,7 @@ PDF family の OpenSpec + spec-ids 導入（pdf-agent-stack `docs/specs/31`）�
 | --- | --- |
 | 版 | OpenSpec 1.14.1 / spec-ids 0.5.0 / pdf-writer-mcp 0.31.1 → 0.32.0（案）/ normativepdf 0.10.2 → 0.11.0 / Claude（claude.ai、モデル claude-fable-5-2）/ 2026-12-10 |
 | きっかけ | #41（親ツリーが `/Kids` の形の文書で、`add_annotation` などがすでにある項目を消す）。normativepdf の ADR-0011 の決定 6 の 1 段目の、pdf-writer-mcp の側 |
-| PR の切り方 | 1 本（`fix/struct-parent-tree`、PR #52）。提案 → 承認 → 受入テスト → 実装。archive は `pr:` の記入の後 |
+| PR の切り方 | 1 本（`fix/struct-parent-tree`、PR #52）。提案 → 承認 → 受入テスト → 実装 → archive |
 | 人が判断した箇所 | proposal.md の「人が判断すること」7 点を、案のとおり承認（2026-12-10）。提案の前の判断（同日）: 名前の木（`attach_file`）はこの変更に入れず、normativepdf に鍵の比べ方を渡す引数を足した後に行う |
 | 仕様の確認 | pdf-spec-mcp（`iso32000-2`）で、実装の前に §14.7.5.3 Table 358（OBJR の `/Obj` は「Required; shall be an indirect reference」）と §12.3.2.3（R-12.3.2.3-1〜10）を読み直した。`struct-detach.ts` の冒頭は Table 358 を「§14.7.4.3 Table 324」と書いている（ISO 32000-1 の番号）。この変更では直していない |
 | 受入テスト | `tests/struct-parent-tree.test.ts` 17 件（仕様 ID のある 14 件と、ID の無い回帰 3 件）。検体は `tests/helpers/parent-tree.ts` が、`create_text_pdf`（`tagged: true`、標準フォント、ASCII、5 ページ）の親ツリーを組み替えて作る。読み戻しは pdf-lib |
@@ -22,5 +22,5 @@ PDF family の OpenSpec + spec-ids 導入（pdf-agent-stack `docs/specs/31`）�
 | エージェントが仕様に無い振る舞いを実装した件数 | 2 件。(1) `flatten_form` は、鍵を外す前に親ツリーの全体を読み、記録が 1 つでもあれば断る（外す鍵が `/Limits` に従うと引けない木でも、黙って進めないため。003 の範囲）。(2) エラーの `detail` に `cause`（normativepdf の例外の文）を入れる |
 | 公開する形の変更 | ツールの引数と成功の応答は変わらない。エラーの `detail` に `reason: "PARENT_TREE"` と `anomalies`（文字列の配列）が増える |
 | 測っていないもの | `/ParentTree` が構造木の根の中の直接オブジェクトである文書。PDF/UA-1 の適合（veraPDF。この変更は適合を判定しない） |
-| CI の一覧 | check:engines・check・typecheck・test（両方）・build が終了コード 0。`openspec validate --all` は 10 件とも通り、この変更に警告は無い（前からある 500 字超の警告が 4 件）。`spec-ids check` は終了コード 0。`spec-ids pr-scope` は archive の後に回す |
+| CI の一覧 | check:engines・check・typecheck・test（両方）・build が終了コード 0。`openspec validate --all` は 10 件とも通り、この変更に警告は無い（前からある 500 字超の警告が 4 件）。`spec-ids check` は終了コード 0。archive の後、`spec-ids pr-scope` も終了コード 0 |
 | 実装後に仕様を読み返した回数 | 1 回 |

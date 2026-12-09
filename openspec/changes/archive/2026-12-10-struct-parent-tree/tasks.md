@@ -7,7 +7,7 @@
 - [x] 1.1 今のコードを読む（`struct-annot.ts`・`struct-detach.ts`・`struct-dest.ts` と、その呼び出し元）
 - [x] 1.2 normativepdf 0.11.0 の公開版で、S1000D Issue 4.2 に `addToParentTree` を当てて確かめる
 - [x] 1.3 proposal.md と差分の `specs/struct-parent-tree/spec.md`（001〜005）
-- [ ] 1.4 人の承認（「人が判断すること」7 点、`approved`・`pr`）
+- [x] 1.4 人の承認（「人が判断すること」7 点、`approved`・`pr`）
 
 ## 2. 受入テスト
 
@@ -32,5 +32,5 @@
 - [x] 4.4 `/Kids` の形のタグ付きフォームに `tag_form_fields` → `flatten_form` をかけ、pikepdf で項目の数を確かめる
 - [x] 4.5 CHANGELOG（0.32.0 案。英語。症状・原因・なぜ検知できなかったか）、`docs/DESIGN.md` の版の行（README 英日は変えていない。ツールの引数と説明文が変わらないため）
 - [x] 4.6 record.md
-- [ ] 4.7 `openspec archive` の後、`openspec/specs/struct-parent-tree/spec.md` の先頭に front matter（`spec_id: WRITER`・`kind: common`・`introduced_by: struct-parent-tree`）と Purpose を書き足す（**proposal.md の `pr:` が空なので、archive の前で止めている**）
-- [ ] 4.8 `npx openspec validate --all && npx spec-ids check` が通る（警告の件数も読む）。`spec-ids pr-scope` は archive の後に回す（archive の前の時点では、validate は 10 件とも通り、この変更に警告は無い。`spec-ids check` は終了コード 0）
+- [x] 4.7 `openspec archive` の後、`openspec/specs/struct-parent-tree/spec.md` の先頭に front matter（`spec_id: WRITER`・`kind: common`・`introduced_by: struct-parent-tree`）と Purpose を書き足す
+- [x] 4.8 `npx openspec validate --all && npx spec-ids check` が通る（警告の件数も読む）。`spec-ids pr-scope` は archive の後に回す
