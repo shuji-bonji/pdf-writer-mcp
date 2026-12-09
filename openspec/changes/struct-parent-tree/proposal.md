@@ -1,6 +1,6 @@
 ---
 approved: 2026-12-10
-pr:
+pr: 52
 implementation: required
 targets: [struct-parent-tree]
 ---
