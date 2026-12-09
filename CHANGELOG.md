@@ -2,6 +2,72 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.32.0] - 2026-12-10
+
+Proposed version: 0.32.0. **normativepdf 0.10.2 → 0.11.0.** Tool inputs do not change. New
+capability `struct-parent-tree` (`SPEC-WRITER-STRUCT-PARENT-TREE-001`–`005`, OpenSpec change
+`struct-parent-tree`).
+
+### Fixed
+
+- **Adding to the structure tree of a large tagged PDF erased its structural parent tree** (#41).
+  When `/StructTreeRoot /ParentTree` (ISO 32000-2 §14.7.5.4) was a number tree with `/Kids`
+  (§7.9.7), `add_annotation` and `tag_form_fields` replaced it with a new tree holding only the
+  entry they added. No warning was returned and `qpdf --check` passed.
+  - Measured on the S1000D Issue 4.2 specification (46.8 MB, 3,489 pages) with `add_annotation`,
+    read back with pikepdf 10.16.0 (qpdf 11.9.0):
+
+    | | input | 0.31.1 | this release |
+    | --- | ---: | ---: | ---: |
+    | parent tree entries | 12,895 | 1 | 12,896 |
+    | parent tree nodes | 429 | 1 | 429 |
+    | pages with `/StructParents` and no entry | 0 | 3,489 | 0 |
+    | annotations with `/StructParent` and no entry | 1 | 9,417 | 1 |
+
+    The one annotation without an entry is in the input (key 29) and is left as it is.
+  - With no `/ParentTreeNextKey` and a `/Kids` tree, the new entry was given key 0, a key already
+    in use. It now gets the greatest key plus one (Table 354 makes `/ParentTreeNextKey` optional).
+  - `flatten_form` removed nothing from a `/Kids` parent tree, so the `Form` structure elements
+    of the widgets it deleted stayed in the tree, pointing at nothing (Table 358: `/Obj` of an
+    object reference is required). It now removes the entries and the elements, takes an emptied
+    leaf out of its parent's `/Kids`, corrects `/Limits`, and deletes the leaf.
+  - Cause: this server read number trees three ways. `struct-annot.ts` and `struct-detach.ts`
+    read only `/Nums` of the root; `struct-dest.ts` followed `/Kids`. A `/Kids` tree read as
+    "no entries" was treated as "no tree". All three now call normativepdf 0.11.0
+    (`addToParentTree`, `removeFromParentTree`, `lookupNumberTree`), which reads and edits the
+    tree in the shape it has: leaves are not split, the root object stays the same, and `/Limits`
+    is corrected up to the root.
+  - Why it was not caught: every tagged document this server creates has its parent tree in the
+    root's `/Nums`, so every test did too. veraPDF-corpus has no parent tree with `/Kids` either
+    (0 of 590). veraPDF's verdict does not show it on a file that already fails PDF/UA-1: the
+    damaged output breaks fewer rules than the input (22 against 23).
+  - Documents whose parent tree is in the root's `/Nums` are written exactly as before: with
+    `SOURCE_DATE_EPOCH` set, `add_annotation` (twice), `tag_form_fields` and `flatten_form`
+    produce byte-identical files with 0.31.1 and with this release.
+
+### Changed
+
+- **A tagged PDF whose parent tree does not follow the standard is refused instead of written to**
+  (`SPEC-WRITER-STRUCT-PARENT-TREE-003`). `add_annotation`, `tag_form_fields` and `flatten_form`
+  return `INVALID_PDF` with `detail.reason: "PARENT_TREE"` and `detail.anomalies` (for example
+  `limits-mismatch`, `keys-not-ascending`, `unreadable-reference`, `next-key-not-greater`) when
+  the tree departs from §7.9.7, or when `/ParentTreeNextKey` is not greater than every key in use
+  (R-14.7.5.4-9). Until now such a file was written to whenever the root had `/Nums`; a
+  `/ParentTreeNextKey` that was too small was used as the key and collided with an existing
+  entry. §6.3.2.1 requires what is added to be consistent with what is there, and this server
+  does not reorder or rebuild an existing tree. None of the 590 parent trees in veraPDF-corpus
+  is refused. Untagged documents are not affected.
+- **`add_bookmarks` looks the page up in the parent tree by `/Limits`**
+  (`SPEC-WRITER-STRUCT-PARENT-TREE-005`). In a PDF/UA-2 document whose `/Limits` do not match the
+  keys below them, a page whose key lies outside the stated range is no longer found, and its
+  bookmark gets a page destination with the existing warning instead of a structure destination.
+
+### Not changed
+
+- `attach_file` still reads only `/Names` of the root of `/EmbeddedFiles`. Name-tree keys are
+  ordered by bytes in normativepdf and by decoded text in qpdf, PDFium and this server; the move
+  waits for normativepdf to take the comparison as an argument.
+
 ## [0.31.1] - 2026-12-07
 
 Proposed version: 0.31.1. **normativepdf 0.10.1 → 0.10.2.** Tool inputs do not change.
