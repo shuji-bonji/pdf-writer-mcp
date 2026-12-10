@@ -9,7 +9,7 @@
  * | Table 43（§7.11.3） | ファイル指定辞書は `/Type /Filespec`、`/F`（ファイル指定文字列）、`/UF`（テキスト文字列） |
  * | Table 44 | `/EF` の `/F` が埋め込みファイルストリーム |
  * | Table 45（§7.11.4.2） | 埋め込みファイルストリームは `/Type /EmbeddedFile`、`/Subtype` は MIME 型の名前、`/Params` に `/Size` と日時 |
- * | §7.9.6 | 名前ツリーの鍵は**辞書順**でなければならない（shall） |
+ * | §7.9.6 | 名前の木は normativepdf の `readNameTree`・`insertIntoNameTree` で読み書きする。鍵の順は、解いた文字列の符号位置の順 |
  * | §14.13 | `/AF`（associated files）で文書に結び付ける |
  *
  * ⚠️ **添付の中身は非圧縮で書く。** 旧実装（pdf-lib）は FlateDecode を掛けていたが、
@@ -23,9 +23,15 @@ import {
   COS_NULL,
   type CosDict,
   type CosObject,
+  compareNameTreeKeysAsText,
+  decodeTextString,
   dictGet,
   dictGetRaw,
+  insertIntoNameTree,
+  type NameTree,
+  NameTreeError,
   type PdfDocumentEditor,
+  readNameTree,
 } from 'normativepdf';
 import { ENV_KEYS, outputDate } from '../config.js';
 import { LIMITS } from '../constants.js';
@@ -93,29 +99,91 @@ async function updateCatalog(
   }
 }
 
-/** `/Names /EmbeddedFiles /Names`（平坦な名前ツリー）を読む。 */
-async function embeddedFileNames(editor: PdfDocumentEditor): Promise<readonly CosObject[]> {
-  const catalog = await readCatalog(editor);
-  const names = await editor.resolve(dictGet(catalog, 'Names') ?? COS_NULL);
-  if (names.kind !== 'dict') return [];
-  const ef = await editor.resolve(dictGet(names, 'EmbeddedFiles') ?? COS_NULL);
-  if (ef.kind !== 'dict') return [];
-  const list = await editor.resolve(dictGet(ef, 'Names') ?? COS_NULL);
-  return list.kind === 'array' ? list.items : [];
+/**
+ * 鍵の順の比べ方。名前をテキスト文字列（§7.9.2.2.1）として解いた、Unicode の符号位置の順。
+ *
+ * §7.9.6 は「lexical order」を定義していない。qpdf と PDFium は鍵を解いてから比べるので、
+ * バイト列の順で並べると、符号化の混ざった木（ASCII の名前と UTF-16BE の名前）で、
+ * 添付が名前から引けなくなる（normativepdf ADR-0011、SPEC-WRITER-ATTACH-FILE-002）。
+ */
+const TEXT_ORDER = { compareKeys: compareNameTreeKeysAsText } as const;
+
+/** `/Names` の `/EmbeddedFiles` の名前の木（§7.9.6）がどこにあるか。 */
+interface EmbeddedFilesPlace {
+  readonly catalog: CosDict;
+  /** catalog の `/Names` の値（参照か、直接の辞書か、無いか） */
+  readonly namesRaw: CosObject | undefined;
+  readonly namesDict: CosDict | undefined;
+  /** `/EmbeddedFiles` の値（参照か、直接の辞書か、無いか） */
+  readonly rootRaw: CosObject | undefined;
+  /** 名前の木の根が辞書として読めたか */
+  readonly hasRoot: boolean;
 }
 
-/** 埋め込まれているファイルを列挙する（名前・説明・関係・MIME 型）。 */
+async function locateEmbeddedFiles(editor: PdfDocumentEditor): Promise<EmbeddedFilesPlace> {
+  const catalog = await readCatalog(editor);
+  const namesRaw = dictGetRaw(catalog, 'Names');
+  const names = namesRaw === undefined ? COS_NULL : await editor.resolve(namesRaw);
+  const namesDict = names.kind === 'dict' ? names : undefined;
+  const rootRaw = namesDict === undefined ? undefined : dictGetRaw(namesDict, 'EmbeddedFiles');
+  const root = rootRaw === undefined ? COS_NULL : await editor.resolve(rootRaw);
+  return { catalog, namesRaw, namesDict, rootRaw, hasRoot: root.kind === 'dict' };
+}
+
+/**
+ * 名前の木を、根から葉まで読む（根が `/Names` の形でも `/Kids` の形でも）。木が無ければ `null`。
+ *
+ * 0.32.0 までは根の `/Names` しか読まなかった。根が `/Kids` の形の文書では項目が 0 件に見え、
+ * 根に `/Names` を足していた（R-7.9.6-6 に合わない木になる。SPEC-WRITER-ATTACH-FILE-001）。
+ */
+async function readEmbeddedFilesTree(
+  editor: PdfDocumentEditor,
+  place: EmbeddedFilesPlace,
+): Promise<NameTree | null> {
+  if (!place.hasRoot || place.rootRaw === undefined) return null;
+  return readNameTree(editor, place.rootRaw, TEXT_ORDER);
+}
+
+/** 名前の木が条文に合わないことを、family のエラーの形にする。 */
+function nameTreeRefusal(kinds: readonly string[], cause: string): PdfWriterError {
+  const anomalies = [...new Set(kinds)];
+  return new PdfWriterError(
+    'The name tree of embedded files in this PDF (/Names /EmbeddedFiles) does not follow ISO 32000-2 ' +
+      `§7.9.6 (${anomalies.join(', ')}), so no attachment was added. Adding an entry would leave a tree ` +
+      'in which attachments cannot be found by name the way the standard describes.',
+    'INVALID_PDF',
+    {
+      hint:
+        'The input file has to be repaired by the tool that produced it; this server does not reorder or ' +
+        'rebuild an existing name tree. If the file came from attach_file of pdf-writer-mcp 0.32.0 or ' +
+        'earlier applied to a document whose /EmbeddedFiles root had /Kids, attach the files again ' +
+        'starting from the original document.',
+      detail: { reason: 'NAME_TREE', anomalies, cause },
+    },
+  );
+}
+
+/**
+ * 読んだ木に、書く前に断る記録があるか。根が空の辞書であること（`no-kids-no-entries` だけの
+ * 1 節の木）は数えない —— normativepdf の `insertIntoNameTree` も、その形には足す。
+ */
+function refusedKinds(tree: NameTree): string[] {
+  const kinds = tree.anomalies.map((anomaly) => anomaly.kind);
+  const emptyRootOnly =
+    tree.nodeCount === 1 && kinds.every((kind) => kind === 'no-kids-no-entries');
+  return emptyRootOnly ? [] : kinds;
+}
+
+/** 埋め込まれているファイルを、木の順に列挙する（名前・説明・関係・MIME 型）。 */
 export async function listEmbeddedFiles(editor: PdfDocumentEditor): Promise<EmbeddedFileInfo[]> {
-  const items = await embeddedFileNames(editor);
+  const tree = await readEmbeddedFilesTree(editor, await locateEmbeddedFiles(editor));
   const out: EmbeddedFileInfo[] = [];
 
-  // 名前ツリーの `/Names` は [name1, spec1, name2, spec2, …]
-  for (let i = 0; i + 1 < items.length; i += 2) {
-    const key = textOf(await editor.resolve(items[i] as CosObject));
-    if (key === undefined) continue;
+  for (const entry of tree?.entries ?? []) {
+    const key = decodeTextString(entry.key);
     const info: EmbeddedFileInfo = { name: key };
 
-    const spec = await editor.resolve(items[i + 1] as CosObject);
+    const spec = await editor.resolve(entry.value);
     if (spec.kind === 'dict') {
       const desc = textOf(await editor.resolve(dictGet(spec, 'Desc') ?? COS_NULL));
       if (desc !== undefined && desc !== '') info.description = desc;
@@ -156,7 +224,8 @@ async function attachmentDates(absPath: string): Promise<{ creation: Date; modif
 }
 
 /**
- * ファイルを PDF に埋め込む。同名の添付が既にあれば断る（名前ツリーの鍵は一意）。
+ * ファイルを PDF に埋め込む。同名の添付が既にあれば断る（名前の木の鍵は一意）。
+ * 名前の木が §7.9.6 に合わないときも断る。
  */
 export async function attachFile(
   editor: PdfDocumentEditor,
@@ -180,8 +249,18 @@ export async function attachFile(
   if (fileName.trim() === '') {
     throw new PdfWriterError('name must not be empty', 'INVALID_ARGUMENT');
   }
-  const existing = await listEmbeddedFiles(editor);
-  if (existing.some((f) => f.name === fileName)) {
+  // 書く前に木を読む。条文に合わない木には足さない（SPEC-WRITER-ATTACH-FILE-004）
+  const place = await locateEmbeddedFiles(editor);
+  const tree = await readEmbeddedFilesTree(editor, place);
+  if (tree !== null) {
+    const kinds = refusedKinds(tree);
+    if (kinds.length > 0) {
+      throw nameTreeRefusal(kinds, tree.anomalies.map((anomaly) => anomaly.message).join('; '));
+    }
+  }
+  // 同じ名前かどうかは、解いた文字列で比べる。バイト列で比べると `(A)` と `<FEFF0041>` が別の鍵に
+  // なるが、qpdf と PDFium はこの 2 つを区別しない（SPEC-WRITER-ATTACH-FILE-003）
+  if ((tree?.entries ?? []).some((entry) => decodeTextString(entry.key) === fileName)) {
     throw new PdfWriterError(
       `An attachment named "${fileName}" already exists in this PDF. Pass a different "name".`,
       'INVALID_ARGUMENT',
@@ -225,48 +304,44 @@ export async function attachFile(
     ]),
   );
 
-  // 名前ツリーへ挿す。**鍵の辞書順を保つ**（§7.9.6・shall）
-  const items = [...(await embeddedFileNames(editor))];
-  const pairs: Array<{ key: string; k: CosObject; v: CosObject }> = [];
-  for (let i = 0; i + 1 < items.length; i += 2) {
-    pairs.push({
-      key: textOf(await editor.resolve(items[i] as CosObject)) ?? '',
-      k: items[i] as CosObject,
-      v: items[i + 1] as CosObject,
-    });
+  // 名前の木へ 1 項目足す。すでにある項目と節の形は変えない（SPEC-WRITER-ATTACH-FILE-001）
+  const key = textString(fileName);
+  if (key.kind !== 'string') throw new PdfWriterError('name is not a string', 'INTERNAL_ERROR');
+  let edit: Awaited<ReturnType<typeof insertIntoNameTree>>;
+  try {
+    edit = await insertIntoNameTree(
+      editor,
+      place.hasRoot && place.rootRaw !== undefined ? place.rootRaw : COS_NULL,
+      key.bytes,
+      spec,
+      TEXT_ORDER,
+    );
+  } catch (error) {
+    if (!(error instanceof NameTreeError)) throw error;
+    throw nameTreeRefusal(
+      error.anomalies.map((anomaly) => anomaly.kind),
+      error.message,
+    );
   }
-  pairs.push({ key: fileName, k: textString(fileName), v: spec });
-  pairs.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-  const flat: CosObject[] = [];
-  for (const pair of pairs) flat.push(pair.k, pair.v);
+  for (const { ref, object } of edit.objects) {
+    editor.set(ref.objectNumber, object, ref.generationNumber);
+  }
+  // 根が参照でないとき（木が無い・根が `/Names` 辞書の中に直接ある）は、根そのものが返る。
+  // 根が参照のときは `edit.objects` に入っているので、ここには来ない
+  if (edit.root !== undefined) {
+    const { namesRaw, namesDict } = place;
+    const entries = new Map<string, CosObject>(namesDict?.entries ?? []);
+    entries.set('EmbeddedFiles', edit.root);
+    if (namesRaw !== undefined && namesRaw.kind === 'ref' && namesDict !== undefined) {
+      editor.set(namesRaw.objectNumber, { kind: 'dict', entries }, namesRaw.generationNumber);
+    } else {
+      await updateCatalog(editor, (catalogEntries) => {
+        catalogEntries.set('Names', { kind: 'dict', entries });
+      });
+    }
+  }
 
   const catalog = await readCatalog(editor);
-  const namesRaw = dictGetRaw(catalog, 'Names');
-  const namesDict = namesRaw === undefined ? COS_NULL : await editor.resolve(namesRaw);
-  const efRaw = namesDict.kind === 'dict' ? dictGetRaw(namesDict, 'EmbeddedFiles') : undefined;
-  const efDict = efRaw === undefined ? COS_NULL : await editor.resolve(efRaw);
-
-  const updatedEf: CosDict = {
-    kind: 'dict',
-    entries: new Map<string, CosObject>(
-      efDict.kind === 'dict' ? [...efDict.entries, ['Names', arr(flat)]] : [['Names', arr(flat)]],
-    ),
-  };
-
-  if (efRaw !== undefined && efRaw.kind === 'ref') {
-    editor.set(efRaw.objectNumber, updatedEf, efRaw.generationNumber);
-  } else if (namesRaw !== undefined && namesRaw.kind === 'ref' && namesDict.kind === 'dict') {
-    const entries = new Map<string, CosObject>(namesDict.entries);
-    entries.set('EmbeddedFiles', updatedEf);
-    editor.set(namesRaw.objectNumber, { kind: 'dict', entries }, namesRaw.generationNumber);
-  } else {
-    const entries = new Map<string, CosObject>(namesDict.kind === 'dict' ? namesDict.entries : []);
-    entries.set('EmbeddedFiles', updatedEf);
-    await updateCatalog(editor, (catalogEntries) => {
-      catalogEntries.set('Names', { kind: 'dict', entries });
-    });
-  }
-
   // §14.13: `/AF` で文書に結び付ける
   const afRaw = dictGetRaw(catalog, 'AF');
   const af = afRaw === undefined ? COS_NULL : await editor.resolve(afRaw);

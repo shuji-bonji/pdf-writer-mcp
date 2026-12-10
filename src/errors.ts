@@ -77,7 +77,7 @@ export type FileSystemReason =
 /** `detail` に置く項目 */
 export interface ErrorDetail {
   /** ファイルシステムのエラーの理由。`PARENT_TREE` は、構造の親ツリーが条文に合わないこと（SPEC-WRITER-STRUCT-PARENT-TREE-003） */
-  reason?: FileSystemReason | 'PARENT_TREE';
+  reason?: FileSystemReason | 'PARENT_TREE' | 'NAME_TREE';
   /** 書けなかった（読めなかった）パス */
   path?: string;
   /** 元の例外の文（`EACCES: permission denied, open '…'` など） */
@@ -92,7 +92,10 @@ export interface ErrorDetail {
    * 最初の `LIMITS.ERROR_DETAIL_MAX_CHARACTERS` 字まで）。SPEC-WRITER-COMMON-ERRORS-007
    */
   characters?: string[];
-  /** `reason: PARENT_TREE`: 親ツリーで見つけた、条文に合わない形の種類（normativepdf の `PARENT_TREE_ANOMALY_KINDS`） */
+  /**
+   * `reason: PARENT_TREE`: 親ツリーで見つけた、条文に合わない形の種類（normativepdf の `PARENT_TREE_ANOMALY_KINDS`）。
+   * `reason: NAME_TREE`: 添付の名前の木で見つけた種類（normativepdf の `TREE_ANOMALY_KINDS`）
+   */
   anomalies?: string[];
   /** `FONT_REQUIRED`・`MISSING_GLYPH`: 原因の字の数（重複なし。`characters` を切っても全体の数） */
   count?: number;
