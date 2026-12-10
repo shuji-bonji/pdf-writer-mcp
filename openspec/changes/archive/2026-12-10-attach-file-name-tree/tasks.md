@@ -30,4 +30,4 @@
 - [x] 4.4 `npm test`（`TEST_FONT_PATH` あり・なし）、typecheck、lint
 - [x] 4.5 CHANGELOG（0.33.0 案。症状・原因・なぜ検知できなかったか）、`docs/DESIGN.md` の版の行、README の両方に書くことがあるかを確かめる
 - [x] 4.6 record.md
-- [ ] 4.7 `openspec archive` の後、正本 `openspec/specs/attach-file/spec.md` に front matter と Purpose を書き、`npx openspec validate --all && npx spec-ids check` が通る
+- [x] 4.7 `openspec archive` の後、正本 `openspec/specs/attach-file/spec.md` に front matter と Purpose を書き、`npx openspec validate --all && npx spec-ids check` が通る
