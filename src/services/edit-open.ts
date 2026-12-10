@@ -96,11 +96,22 @@ export type XrefSource =
  * 反しないが、`/Type /XRef` を期待する読み手と、圧縮オブジェクトを使えるという
  * 性質を黙って落とす。実測でも、旧実装（pdf-lib）との差はここだけで
  * **オブジェクト数が 2 減る**（ObjStm 1 + XRef 1）形で出た。
+ *
+ * **形を決めるのは最新の節である**（SPEC-WRITER-REWRITE-XREF-FORM-001・002）。最新の節が
+ * テーブルなら、圧縮オブジェクトがあっても、テーブルで、オブジェクトストリームを使わずに書く。
+ * この形の入力は、ハイブリッド参照の文書（§7.5.8.4。最新の trailer の `/XRefStm` が
+ * 相互参照ストリームを指す）と、相互参照ストリームの文書にテーブルの節が追記された文書である。
+ * 圧縮オブジェクトは相互参照ストリームでしか指せない（§7.5.7 NOTE 3）ので、
+ * 「テーブル + オブジェクトストリーム」という組は書けない。0.33.0 までは、2 つの項目を
+ * 別々の観測から決めてこの組を作り、全体を書き直す編集がすべて `INVALID_PDF` になっていた（#54）。
  */
 export interface SourceForm {
   /** 最新の節が `/Type /XRef` を持っていたか（§7.5.8.1） */
   readonly xref: 'table' | 'stream';
-  /** 圧縮オブジェクト（§7.5.7）が 1 つでもあったか */
+  /**
+   * 書き戻すときにオブジェクトストリーム（§7.5.7）を使うか。最新の節が相互参照ストリームで、
+   * 圧縮オブジェクトが 1 つでもあったときだけ `true`
+   */
   readonly objectStreams: boolean;
 }
 
@@ -117,17 +128,13 @@ export interface OpenedForEdit {
 function readSourceForm(base: PdfDocument): SourceForm {
   // 相互参照ストリームの文書では、`base.trailer` はそのストリームの辞書そのもの
   const type = dictGet(base.trailer, 'Type');
-  let objectStreams = false;
+  const xref = type?.kind === 'name' && type.value === 'XRef' ? 'stream' : 'table';
+  // 最新の節がテーブルなら、圧縮オブジェクトがあってもオブジェクトストリームは使わない
+  if (xref === 'table') return { xref, objectStreams: false };
   for (const entry of base.xref.values()) {
-    if (entry.type === 'compressed') {
-      objectStreams = true;
-      break;
-    }
+    if (entry.type === 'compressed') return { xref, objectStreams: true };
   }
-  return {
-    xref: type?.kind === 'name' && type.value === 'XRef' ? 'stream' : 'table',
-    objectStreams,
-  };
+  return { xref, objectStreams: false };
 }
 
 /** `startxref` が指している位置を、ファイル全体から拾う（重複は畳む） */
