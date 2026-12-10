@@ -31,5 +31,5 @@
 - [x] 4.4 CI の一覧（check:engines・check・typecheck・test・build・check:public-types）が終了コード 0
 - [x] 4.5 CHANGELOG（0.33.1 案）、`docs/DESIGN.md` の版の行
 - [x] 4.6 record.md
-- [ ] 4.7 `openspec archive` の後、正本 `openspec/specs/rewrite-xref-form/spec.md` の先頭に front matter（`spec_id`・`kind`・`introduced_by`）と Purpose を書き足す（OpenSpec 1.14.1 は差分の front matter を写さない）
-- [ ] 4.8 `npx openspec validate --all && npx spec-ids check` が通る（警告の行も読む）。`spec-ids pr-scope` は archive の後に回す
+- [x] 4.7 `openspec archive` の後、正本 `openspec/specs/rewrite-xref-form/spec.md` の先頭に front matter（`spec_id`・`kind`・`introduced_by`）と Purpose を書き足す（OpenSpec 1.14.1 は差分の front matter を写さない）
+- [x] 4.8 `npx openspec validate --all && npx spec-ids check` が通る（警告の行も読む）。`spec-ids pr-scope` は archive の後に回す
