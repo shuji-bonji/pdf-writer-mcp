@@ -45,7 +45,7 @@ introduced_by: ensure-reports-what-changed
 
 ### Requirement: SPEC-WRITER-ENSURE-TAGGED-003 PDF 2.0 の入力に PDF/UA-1 の宣言を書かない
 
-`ensure_tagged` は、入力の版で名乗る PDF/UA の part を決め、版は変えない（SHALL）。入力の版が 2.0 以上のとき（ヘッダーが `%PDF-2.n`、または catalog の `/Version` が 2.0 以上。ISO 32000-2 §7.5.2）は PDF/UA-2 を名乗り、XMP に `pdfuaid:part` 2 と `pdfuaid:rev` 2024 を書く（SHALL）。2.0 未満なら今までどおり PDF/UA-1 を名乗る（SHALL）。ISO 14289-1 §6.1 は PDF/UA-1 の版を 1.0〜1.7、ISO 14289-2 §6.1 は PDF/UA-2 の版を 2.0 とするため、PDF 2.0 の入力に PDF/UA-1 の宣言を書かない。PDF/UA-2 で構造木を新たに作るときは、`Document` と `P` を PDF 2.0 の名前空間に置く（SHALL。SPEC-WRITER-PDFUA2-002 と同じ規則）。PDF 2.0 の入力では Info 辞書に `Title` を書かず、題名は XMP の `dc:title` にだけ書く（SHALL。ISO 32000-2 §14.3.3）。warnings の「CLAIMS … NOT checked」は名乗った part と、確かめる `flavour`（`pdfua-1` か `pdfua-2`）を書く（SHALL）。0.26.x までは、PDF 2.0 の入力を `INVALID_ARGUMENT` で断っていた。
+`ensure_tagged` は、入力の版で名乗る PDF/UA の part を決め、版は変えない（SHALL）。入力の版（ヘッダーと `/Version`。ISO 32000-2 §7.5.2）が 2.0 以上なら PDF/UA-2 を名乗り、XMP に `pdfuaid:part` 2 と `pdfuaid:rev` 2024 を書く（SHALL。ISO 14289-2 §6.1）。2.0 未満なら PDF/UA-1 を名乗る（SHALL。ISO 14289-1 §6.1）。PDF/UA-2 で構造木を新たに作るときは、`Document` と `P` を PDF 2.0 の名前空間に置く（SHALL。PDFUA2-002）。PDF 2.0 の入力では Info 辞書に `Title` を書かず、題名は XMP の `dc:title` にだけ書く（SHALL。ISO 32000-2 §14.3.3）。warnings の「CLAIMS … NOT checked」には、名乗った part と、確かめる `flavour` を書く（SHALL）。
 
 #### Scenario: PDF 2.0 で作った文書
 

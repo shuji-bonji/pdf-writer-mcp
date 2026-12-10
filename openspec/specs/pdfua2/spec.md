@@ -12,7 +12,7 @@ introduced_by: pdfua2-output
 
 ### Requirement: SPEC-WRITER-PDFUA2-001 タグ付きの PDF 2.0 は PDF/UA-2 を宣言する
 
-生成 3 ツール（`create_text_pdf`・`create_markdown_pdf`・`create_table_pdf`）に `tagged: true` と `pdfVersion: "2.0"` を渡したとき、ヘッダーを `%PDF-2.0` にし、XMP に `pdfuaid:part` 2 と `pdfuaid:rev` 2024 を書く（SHALL）。`pdfuaid` を記述する拡張スキーマ（`pdfaExtension`）には `rev` のプロパティも書く（SHALL）。`pdfVersion` を渡さないとき（1.7）は今までどおり `pdfuaid:part` 1 だけを書き、`rev` は書かない（SHALL）。根拠は ISO 14289-2 §5 Table 1（`part` と `rev` は Required、`part` は 2、`rev` は発行年の 4 桁）と §6.1（版は 2.0）、ISO 14289-1 §6.1（PDF/UA-1 の版は 1.0〜1.7）。生成系は PDF/UA-1 と同じく、適合を確かめていないことを warnings に書かない（変えるなら別の変更にする）。
+生成 3 ツール（`create_text_pdf`・`create_markdown_pdf`・`create_table_pdf`）に `tagged: true` と `pdfVersion: "2.0"` を渡したとき、ヘッダーを `%PDF-2.0` にし、XMP に `pdfuaid:part` 2 と `pdfuaid:rev` 2024 を書く（SHALL）。`pdfuaid` を記述する拡張スキーマ（`pdfaExtension`）には `rev` のプロパティも書く（SHALL）。`pdfVersion` を渡さないとき（1.7）は `pdfuaid:part` 1 だけを書き、`rev` は書かない（SHALL）。根拠は ISO 14289-2 §5 Table 1（`part` と `rev` は Required。`rev` は発行年の 4 桁）と §6.1（版は 2.0）、ISO 14289-1 §6.1（版は 1.0〜1.7）。PDF/UA-1 のときと同じく、適合を確かめていないことは warnings に書かない。
 
 #### Scenario: tagged と pdfVersion 2.0 で PDF/UA-2 の宣言を書く
 
@@ -72,7 +72,7 @@ PDF/UA-2 で `create_markdown_pdf` を使うとき、見出しの構造型は Ma
 
 ### Requirement: SPEC-WRITER-PDFUA2-006 PDF/UA-2 の文書に足すしおりは structure destination で書く
 
-`add_bookmarks` の入力の XMP が `pdfuaid:part` 2 を宣言しているとき、しおりの行き先を `/A << /S /GoTo /D [ページ /XYZ null null null] /SD [構造要素 /XYZ null null null] >>` で書き、`/Dest` を書かない（SHALL）。構造要素は、そのページの親配列（ParentTree の `/StructParents` の値）に並ぶ要素を MCID の順に見て、ISO 32000-2 §12.3.2.3 の手順で同じページに戻る最初のものにする（SHALL）。前のページから続く要素は、手順が前のページに着くので選ばない。どの要素も戻らないページのしおりは、今までどおり `/Dest [ページ …]` で書き、PDF/UA-2 の検査で落ちることを warnings で名指す（SHALL）。PDF/UA-2 を宣言していない入力では、今までどおり `/Dest [ページ …]` だけを書く（SHALL）。根拠は ISO 14289-2 §8.8（文書内を指す行き先は structure destination にする）、ISO 32000-2 §12.3.2.3、§12.6.4.2 Table 202（`SD` は PDF 2.0 の項目で、`D` より優先される）、Table 151（`Dest` と `A` を同時に置かない）。`/D` を残すのは、`SD` を知らないビューアがそのページへ飛べるようにするためである。
+`add_bookmarks` の入力の XMP が `pdfuaid:part` 2 を宣言しているとき、しおりの行き先を `/A << /S /GoTo /D [ページ /XYZ null null null] /SD [構造要素 /XYZ null null null] >>` で書き、`/Dest` を書かない（SHALL。ISO 14289-2 §8.8、ISO 32000-2 §12.6.4.2 Table 202・Table 151）。`/D` は、`SD` を知らないビューアのために残す。構造要素は、そのページの親配列（ParentTree の `/StructParents` の値）に並ぶ要素を MCID の順に見て、§12.3.2.3 の手順で同じページに戻る最初のものにする（SHALL）。どの要素も戻らないページのしおりは `/Dest [ページ …]` で書き、PDF/UA-2 の検査で落ちることを warnings で名指す（SHALL）。PDF/UA-2 を宣言していない入力では `/Dest [ページ …]` だけを書く（SHALL）。
 
 #### Scenario: PDF/UA-2 の文書にしおりを足す
 

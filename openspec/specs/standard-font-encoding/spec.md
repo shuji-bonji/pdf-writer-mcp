@@ -65,7 +65,7 @@ introduced_by: standard-font-winansi
 
 ### Requirement: SPEC-WRITER-STANDARD-FONT-ENCODING-004 WinAnsiEncoding にある字は受け付け、無い U+0100 以上の字だけを FONT_REQUIRED で断る
 
-標準フォントで描くとき、入力の文字が WinAnsiEncoding に符号を持てば、U+0100 以上でも受け付けて 001 の符号で書く（SHALL）。U+0100 以上で WinAnsiEncoding に符号の無い文字が 1 つでもあれば、描く前に `FONT_REQUIRED` で失敗する（SHALL）。この判定は、生成 3 ツール（表のセル・描く題名を含む）と編集系 3 ツール（`add_watermark`・`stamp_page_numbers`・`fill_form`）で同じものを使う（SHALL）。`error` の文は、断った文字を `"<字>" (U+XXXX)` の形で、出てきた順に重複なしで最初の 10 字まで名指し、残りを `and N more` と書く（SHALL）。`code`（`FONT_REQUIRED`）・`retryable`（`true`）・`next_actions[].action`（`retry_with_fontPath`）・`example` は変えない（SHALL）。根拠は ISO 32000-1 Annex D.2 Table D.2（WinAnsiEncoding の欄）と ISO 32000-2 Annex D.1（Table D.2 の字はすべて Times・Helvetica・Courier の系列でサポートする。shall）。
+標準フォントで描くとき、入力の文字が WinAnsiEncoding に符号を持てば、U+0100 以上でも受け付けて 001 の符号で書く（SHALL。ISO 32000-1 Annex D.2 Table D.2、ISO 32000-2 Annex D.1）。U+0100 以上で WinAnsiEncoding に符号の無い文字が 1 つでもあれば、描く前に `FONT_REQUIRED` で失敗する（SHALL）。この判定は、生成 3 ツール（表のセル・描く題名を含む）と編集系 3 ツール（`add_watermark`・`stamp_page_numbers`・`fill_form`）で同じものを使う（SHALL）。`error` の文は、断った文字を `"<字>" (U+XXXX)` の形で、出てきた順に重複なしで最初の 10 字まで名指し、残りを `and N more` と書く（SHALL）。`code`・`retryable`・`next_actions[].action`・`example` は変えない（SHALL）。
 
 #### Scenario: 曲がった引用符・ダッシュ・ユーロ・省略記号・商標を描く
 
