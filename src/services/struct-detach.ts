@@ -6,12 +6,12 @@
  *
  * | 要件 | 何を言っているか |
  * |---|---|
- * | §14.7.4.3 Table 324 | OBJR の `/Obj` は **Required** で、参照する対象そのものである |
+ * | §14.7.5.3 Table 358 | OBJR の `/Obj` は **Required** で、参照する対象そのものである |
  * | §7.3.10 | 解放済みの項目への参照は null オブジェクトとして読まれる |
- * | §14.7.4.4 | ParentTree は `/StructParent` の番号から構造要素を引く |
+ * | §14.7.5.4 | ParentTree は `/StructParent` の番号から構造要素を引く |
  *
  * 🔴 **参照を外すだけでは足りない。** `/Obj` を消すと「Required な項目の無い OBJR」に
- * なり、残すと「null を指す OBJR」になる。どちらも Table 324 に反するので、
+ * なり、残すと「null を指す OBJR」になる。どちらも Table 358 に反するので、
  * **OBJR を持つ構造要素ごと親の `/K` から外し、ParentTree の対応も消す。**
  *
  * ⚠️ 旧実装（pdf-lib）は `/Obj` の**参照だけ**を取り除いていた（`pruneDanglingRefs`）。
@@ -100,7 +100,7 @@ export async function detachStructElements(
   return out;
 }
 
-/** `/K` から指定の参照を取り除く。`/K` は単一でも配列でもありうる（§14.7.2 Table 323） */
+/** `/K` から指定の参照を取り除く。`/K` は単一でも配列でもありうる（§14.7.2 Table 355） */
 async function removeKids(
   editor: PdfDocumentEditor,
   ref: CosRef,

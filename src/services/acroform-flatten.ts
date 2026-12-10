@@ -279,7 +279,7 @@ export async function flattenForm(
 
   await removeAcroForm(editor);
 
-  // §14.7.4.3 Table 324: OBJR の `/Obj` は Required。指す先を消す以上、
+  // §14.7.5.3 Table 358: OBJR の `/Obj` は Required。指す先を消す以上、
   // OBJR を持つ構造要素ごと外す（`/Obj` だけ消すと Required が欠ける）
   for (const ref of await detachStructElements(editor, structParents)) mark(ref);
 
