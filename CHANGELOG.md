@@ -2,6 +2,68 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.33.0] - 2026-12-10
+
+Proposed version: 0.33.0. **normativepdf 0.11.0 → 0.12.0.** Tool inputs do not change. New
+capability `attach-file` (`SPEC-WRITER-ATTACH-FILE-001`–`004`, OpenSpec change
+`attach-file-name-tree`, #53).
+
+### Fixed
+
+- **`attach_file` wrote a name tree the standard does not allow when `/EmbeddedFiles` had `/Kids`.**
+  The name tree of embedded files (ISO 32000-2 §7.9.6) may keep its entries in the root (`/Names`)
+  or in leaves below it (`/Kids`). Given the second shape, `attach_file` added `/Names` to the root
+  and kept `/Kids`, which R-7.9.6-6 excludes. It reported success.
+  - Measured with 0.32.0 on a file whose `/EmbeddedFiles` is root `/Kids` → one leaf holding
+    `invoice.xml`, attaching `zzz.xml`, read back with pikepdf 10.16.0 (qpdf 11.9.0):
+
+    | | 0.32.0 | this release |
+    | --- | --- | --- |
+    | keys of the root | `/Kids`, `/Names` | `/Kids` |
+    | `'invoice.xml' in NameTree` | False | True |
+    | `'zzz.xml' in NameTree` | True | True |
+    | `attachments` in the result | `["zzz.xml"]` | `["invoice.xml", "zzz.xml"]` |
+    | attaching `invoice.xml` a second time | succeeds, two equal keys | `INVALID_ARGUMENT` |
+
+    The attachment that was already there could no longer be found by name.
+  - Cause: the tree was read from the root's `/Names` only, so a tree with `/Kids` looked empty.
+  - Why it was not noticed: every fixture was a tree this server had written, and it only writes
+    the `/Names` shape. `qpdf --check` passes on the broken output. In the normativepdf corpus
+    (2,914 files) 54 have `/EmbeddedFiles`: 47 with `/Names`, 6 empty dictionaries, 1 with `/Kids`
+    ("Isartor test suite manual.pdf"). With `preserveSignatures: true` that file now takes an
+    attachment and pikepdf finds both names.
+  - Fix: the tree is read and edited with normativepdf's `readNameTree` / `insertIntoNameTree`.
+    One pair is added to the leaf that should hold it; the other pairs and the shape of the nodes
+    are left as they are, and `/Limits` is corrected.
+
+### Changed
+
+- **A name tree that does not follow §7.9.6 is refused**: `INVALID_PDF` with
+  `detail.reason: "NAME_TREE"` and `detail.anomalies` (normativepdf's `TREE_ANOMALY_KINDS`), and
+  nothing is written. 0.32.0 re-sorted the root's `/Names` and wrote it back. An empty dictionary
+  as the root is not refused.
+  - **This includes files 0.32.0 or earlier produced by attaching to a `/Kids` tree** (root with
+    both `/Kids` and `/Names`; `kids-and-entries`). Attach again starting from the original file.
+- **Names are ordered by Unicode code point of the decoded text** (normativepdf
+  `compareNameTreeKeysAsText`), the order qpdf uses. 0.32.0 compared JavaScript strings (UTF-16
+  code units). The two differ only between U+E000–U+FFFF and characters outside the BMP; a tree
+  0.32.0 wrote with two such names in the other order is refused (`keys-not-ascending`).
+  A tree mixing ASCII and UTF-16BE names (`invoice.xml`, `2026請求書.pdf`) keeps the order 0.32.0
+  gave it and accepts further attachments.
+- **Only the new pair is written.** 0.32.0 rewrote every pair.
+- **A name that is not ASCII is written as a literal string** where 0.32.0 wrote a hexadecimal
+  one. The bytes of the key are the same (`FE FF` + UTF-16BE); `qpdf --qdf` output of the two
+  releases is identical for such files.
+- Unchanged: with ASCII names and a `/Names` root, the output is byte-identical to 0.32.0
+  (measured with one, two and three attachments under `SOURCE_DATE_EPOCH`). A name whose decoded
+  text equals an existing one is refused as before, now for every leaf.
+
+### Not covered
+
+- Leaves are not split: a pair goes into an existing leaf.
+- The name-tree reading used by the five page-copying tools (`nameTreeLeaves`) is unchanged.
+- PDFium, Acrobat and pdf.js were not run against the outputs.
+
 ## [0.32.0] - 2026-12-10
 
 Proposed version: 0.32.0. **normativepdf 0.10.2 → 0.11.0.** Tool inputs do not change. New
