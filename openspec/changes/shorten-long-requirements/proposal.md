@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-11
+pr: 56
 implementation: none
 targets: [ensure-tagged, pdfua2, standard-font-encoding]
 ---
