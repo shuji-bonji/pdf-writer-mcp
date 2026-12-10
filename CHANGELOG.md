@@ -2,6 +2,73 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.33.1] - 2026-12-11
+
+Proposed version: 0.33.1. Tool inputs do not change. New capability `rewrite-xref-form`
+(`SPEC-WRITER-REWRITE-XREF-FORM-001`–`002`, OpenSpec change `rewrite-xref-form`, #54).
+
+### Fixed
+
+- **Every tool that rewrites the whole file failed with `INVALID_PDF` on a hybrid-reference PDF.**
+  A hybrid-reference file (ISO 32000-2 §7.5.8.4) ends in a cross-reference table whose trailer
+  points, through `/XRefStm`, at a cross-reference stream; some of its objects live in object
+  streams. `set_metadata`, `rotate_pages`, `add_bookmarks`, `add_annotation`, `attach_file`,
+  `add_watermark`, `stamp_page_numbers`, `ensure_tagged` and `ensure_pdfa` all answered:
+
+  ```
+  Cannot rewrite "<input>" into "<output>": object streams require a cross-reference stream to
+  address them (§7.5.7 NOTE 3); pass xref: "stream"
+  hint: An object in the source file could not be read back, so the file cannot be rewritten.
+  ```
+
+  Nothing in the input was unreadable, and `xref: "stream"` is not an argument of any tool. The
+  same happened for a cross-reference-stream file that had a cross-reference table section
+  appended to it (no `/XRefStm`).
+  - These inputs are now written with a cross-reference table and without object streams. The
+    objects that were compressed are written at the top level of the file. The header version is
+    not changed. The output has no `/XRefStm`, no `/Type /XRef` and no `/Type /ObjStm`.
+  - Measured on `Isartor test suite manual.pdf` from the veraPDF corpus (`%PDF-1.4`, linearized,
+    `/XRefStm`, 5 object streams holding 408 objects, 20 pages) and on a hand-made file of the
+    second kind:
+
+    | | 0.33.0 | this release |
+    | --- | --- | --- |
+    | the 9 tools above, hybrid-reference input | 9 × `INVALID_PDF` | 9 succeed; `qpdf --check` exits 0; pikepdf 10.16.0 reads 20 pages |
+    | the 9 tools above, table section appended to a stream file | 9 × `INVALID_PDF` | 9 succeed; `qpdf --check` exits 0 |
+    | `attach_file` on the hybrid-reference input | `INVALID_PDF` | both names (`Press Quality.joboptions`, `zzz.xml`) are found in the name tree |
+
+  - Cause: the output form was taken from two separate observations of the input — "the newest
+    cross-reference section is a table" and "some object is compressed" — and the pair
+    (table, object streams) cannot be written: a compressed object can only be addressed by a
+    cross-reference stream (§7.5.7 NOTE 3). Object streams are now used only when the newest
+    section is a cross-reference stream.
+  - Why it was not noticed: this server, pdf-lib and qpdf never write this form, so no fixture had
+    it. It surfaced while checking 0.33.0 against the one file of the corpus whose
+    `/EmbeddedFiles` tree has `/Kids`, which happens to be hybrid-reference. The new tests build
+    both forms by hand (`tests/helpers/xref-forms.ts`).
+  - Why a table and not a cross-reference stream: the newest section of the input is a table; the
+    header (`%PDF-1.4` in the measured file) stays true for the output, which now uses no PDF 1.5
+    feature; the page-copy tools already write this form for the same input. Measured with
+    veraPDF 1.30.0 (`pdfa-1b`), rule 6.1.4-3 "Xref streams shall not be used" fails for the input
+    and for a stream rewrite, and passes for the table rewrite. Cost: the measured file grows from
+    249,730 to 277,528 bytes (+11%; a stream rewrite gives 262,842).
+
+### Unchanged
+
+- Inputs whose newest section is a cross-reference stream (written with a cross-reference stream,
+  and with object streams when the input had compressed objects) and inputs with tables only.
+  With `SOURCE_DATE_EPOCH` fixed, 24 outputs (12 tool calls × these two forms) are byte-identical
+  to 0.33.0.
+- `preserveSignatures: true`. The appended section has the form of the newest section, as before.
+- The page-copy tools (`merge_pdfs`, `split_pdf`, `extract_pages`, `delete_pages`,
+  `reorder_pages`) write a cross-reference table whatever the input form.
+- The `hint` of `INVALID_PDF` raised while writing is not differentiated by cause.
+
+### Not measured
+
+- `fill_form`, `flatten_form` and `tag_form_fields` on a hybrid-reference file (no such file with
+  form fields at hand). They save through the same function.
+
 ## [0.33.0] - 2026-12-10
 
 Proposed version: 0.33.0. **normativepdf 0.11.0 → 0.12.0.** Tool inputs do not change. New
