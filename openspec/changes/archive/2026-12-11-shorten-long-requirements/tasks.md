@@ -15,4 +15,4 @@
 - [x] 2.1 正本（`openspec/specs/`）に、差分の MODIFIED の文を取り込む。変更フォルダは `openspec/changes/` に残す（`spec-ids pr-scope` は、仕様 PR（`spec/*`）に `openspec/changes/archive/` への移動を通さない）
 - [x] 2.2 `npx openspec validate --all && npx spec-ids check && npx spec-ids pr-scope` が通り、500 字超の警告が 0 件である（`Totals` だけでなく警告の行も読む）
 - [x] 2.3 record.md に書き足す
-- [ ] 2.4 マージの後、実装 PR の種類のブランチ（`chore/` など）で `openspec/changes/shorten-long-requirements/` を `openspec/changes/archive/` へ移す
+- [x] 2.4 マージの後、実装 PR の種類のブランチ（`chore/` など）で `openspec/changes/shorten-long-requirements/` を `openspec/changes/archive/` へ移す
