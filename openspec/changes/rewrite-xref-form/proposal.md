@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-11
+pr: 57
 implementation: required
 targets: [rewrite-xref-form]
 ---
