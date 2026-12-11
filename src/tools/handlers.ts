@@ -43,6 +43,7 @@ import type {
   TagFormFieldsResult,
   WatermarkResult,
 } from '../types/index.js';
+import { assertArgsAllowed } from '../utils/allowed-dirs.js';
 import {
   AddAnnotationSchema,
   AddBookmarksSchema,
@@ -190,28 +191,46 @@ export async function handleEnsurePdfa(args: unknown): Promise<EnsurePdfaResult>
 }
 
 /**
- * Tool ハンドラの Map（引数型は各ハンドラ側で検査するため any を許容）
+ * パスの引数を、許可したフォルダーの中か確かめてから、ハンドラを呼ぶ
+ * （SPEC-WRITER-ALLOWED-DIRS-001〜005）。読む・書く・フォルダーを作るより前に確かめる。
+ * 確かめる箇所をここ 1 つにまとめ、ツールや引数を足したときに漏れない形にする。
+ */
+function guarded<T>(
+  schema: Parameters<typeof parseArgs>[0],
+  handler: (args: unknown) => Promise<T>,
+): (args: unknown) => Promise<T> {
+  return async (args: unknown) => {
+    // 引数の形の誤り（Zod）を先に返す。パスの検査はその後、読む・書くより前
+    parseArgs(schema, args);
+    assertArgsAllowed(args);
+    return handler(args);
+  };
+}
+
+/**
+ * Tool ハンドラの Map（引数型は各ハンドラ側で検査するため any を許容）。
+ * MCP から呼ばれるのはこの Map だけで、どれもパスの検査を通る
  */
 // biome-ignore lint/suspicious/noExplicitAny: MCP 境界の引数は各ハンドラ側で検査する
 export const toolHandlers: Record<string, (args: any) => Promise<unknown>> = {
-  create_text_pdf: handleCreateTextPdf,
-  create_markdown_pdf: handleCreateMarkdownPdf,
-  create_table_pdf: handleCreateTablePdf,
-  set_metadata: handleSetMetadata,
-  merge_pdfs: handleMergePdfs,
-  split_pdf: handleSplitPdf,
-  extract_pages: handleExtractPages,
-  delete_pages: handleDeletePages,
-  reorder_pages: handleReorderPages,
-  rotate_pages: handleRotatePages,
-  add_bookmarks: handleAddBookmarks,
-  add_annotation: handleAddAnnotation,
-  attach_file: handleAttachFile,
-  stamp_page_numbers: handleStampPageNumbers,
-  add_watermark: handleAddWatermark,
-  fill_form: handleFillForm,
-  flatten_form: handleFlattenForm,
-  tag_form_fields: handleTagFormFields,
-  ensure_tagged: handleEnsureTagged,
-  ensure_pdfa: handleEnsurePdfa,
+  create_text_pdf: guarded(CreateTextSchema, handleCreateTextPdf),
+  create_markdown_pdf: guarded(CreateMarkdownSchema, handleCreateMarkdownPdf),
+  create_table_pdf: guarded(CreateTableSchema, handleCreateTablePdf),
+  set_metadata: guarded(SetMetadataSchema, handleSetMetadata),
+  merge_pdfs: guarded(MergePdfsSchema, handleMergePdfs),
+  split_pdf: guarded(SplitPdfSchema, handleSplitPdf),
+  extract_pages: guarded(ExtractPagesSchema, handleExtractPages),
+  delete_pages: guarded(DeletePagesSchema, handleDeletePages),
+  reorder_pages: guarded(ReorderPagesSchema, handleReorderPages),
+  rotate_pages: guarded(RotatePagesSchema, handleRotatePages),
+  add_bookmarks: guarded(AddBookmarksSchema, handleAddBookmarks),
+  add_annotation: guarded(AddAnnotationSchema, handleAddAnnotation),
+  attach_file: guarded(AttachFileSchema, handleAttachFile),
+  stamp_page_numbers: guarded(StampPageNumbersSchema, handleStampPageNumbers),
+  add_watermark: guarded(AddWatermarkSchema, handleAddWatermark),
+  fill_form: guarded(FillFormSchema, handleFillForm),
+  flatten_form: guarded(FlattenFormSchema, handleFlattenForm),
+  tag_form_fields: guarded(TagFormFieldsSchema, handleTagFormFields),
+  ensure_tagged: guarded(EnsureTaggedSchema, handleEnsureTagged),
+  ensure_pdfa: guarded(EnsurePdfaSchema, handleEnsurePdfa),
 };

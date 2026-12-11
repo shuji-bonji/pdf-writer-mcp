@@ -191,6 +191,7 @@ Measured with veraPDF 1.30.0: `pdfa-4` **109/109 COMPLIANT**, and the same docum
       "command": "npx",
       "args": ["-y", "@shuji-bonji/pdf-writer-mcp@latest"],
       "env": {
+        "PDF_WRITER_ALLOWED_DIRS": "/absolute/path/to/pdf-work:/absolute/path/to/fonts",
         "PDF_WRITER_FONT": "/absolute/path/to/NotoSansJP-Regular.otf"
       }
     }
@@ -202,6 +203,45 @@ Measured with veraPDF 1.30.0: `pdfa-4` **109/109 COMPLIANT**, and the same docum
 
 > [!TIP]
 > **Use `@latest` (or pin a version).** `npx -y <pkg>` without a version keeps running whatever it cached the first time — `-y` only skips the install prompt, it does not check for updates. A bare specifier will happily run a months-old release. `@latest` makes npx check the registry on each start; pin `@0.5.0` instead if you want reproducibility. To clear a stale cache: `rm -rf ~/.npm/_npx`.
+
+## Allowed folders (required since 0.34.0)
+
+This server reads and writes files **only inside folders you allow**, and since 0.34.0 the
+setting is **required**. Every path argument — `inputPath`, each of `inputPaths`, `outputPath`,
+`outputDir`, `attachmentPath` and `fontPath` — must be inside one of them after symbolic links are
+resolved; otherwise the call is refused with `INVALID_ARGUMENT` before anything is read, written
+or created, and `detail` names the argument (`argument`), the path as given (`path`) and the
+allowed folders (`allowedDirs`).
+
+Set the folders in one of two ways:
+
+- `PDF_WRITER_ALLOWED_DIRS` in the server's `env`: absolute folders separated by `:`
+  (`;` on Windows), as in the example above.
+- `allowedDirs` in the config file `~/.config/pdf-agent-stack/config.json`
+  (`$XDG_CONFIG_HOME/pdf-agent-stack/config.json`; `PDF_AGENT_STACK_CONFIG` points elsewhere).
+  **Use this when the server is installed as a plugin**: plugin hosts do not pass environment
+  variables to the server. The environment variable wins when both are set; the file is read on
+  every call, so editing it needs no restart.
+
+```json
+{ "allowedDirs": ["/Users/me/Documents/pdf-work", "/Users/me/Library/Fonts"] }
+```
+
+- **Not set:** the server still starts, but prints a banner to stderr, puts an
+  `IMPORTANT — NOT CONFIGURED` notice at the top of its `instructions`, and refuses every call that
+  takes a path (`detail.reason: "ALLOWED_DIRS_NOT_SET"`). The create tools called without
+  `outputPath` still return the PDF as base64.
+- A relative, missing or non-folder entry allows nothing; if no entry is usable, every path is
+  refused (`detail.reason: "OUTSIDE_ALLOWED_DIRS"`, `allowedDirs: []`).
+- Fonts passed in `fontPath` must be inside an allowed folder too. `PDF_WRITER_FONT` is not checked:
+  it is set by whoever starts the server, not by the model.
+- Not covered: swapping a symbolic link between the check and the read or write (an attacker who
+  can already run processes on the same machine), and authentication when the server is exposed
+  over HTTP (it speaks stdio only).
+
+Why: the tools are called by an LLM, and the documents it reads can steer the arguments. Up to
+0.33.1, `attach_file` could embed any file the process could read (an SSH key, `.env`) into a PDF,
+and `outputPath` could overwrite any file the process could write.
 
 ## Fonts
 

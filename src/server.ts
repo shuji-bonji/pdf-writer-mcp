@@ -7,6 +7,7 @@ import { PACKAGE_INFO } from './config.js';
 import { toStructuredError } from './errors.js';
 import { tools } from './tools/definitions.js';
 import { toolHandlers } from './tools/handlers.js';
+import { ALLOWED_DIRS_ENV, configFilePath, resolveAllowedDirs } from './utils/allowed-dirs.js';
 import { logger } from './utils/logger.js';
 
 /**
@@ -57,8 +58,26 @@ Other limits worth knowing before you plan a job:
   - Errors are structured (code / next_actions / retryable). Branch on the code; do not parse
     the message text.
 
+Files: every path argument (inputPath, inputPaths, outputPath, outputDir, attachmentPath,
+fontPath) must be inside a folder the user allowed (${ALLOWED_DIRS_ENV}, or "allowedDirs" in the
+config file), or the call is refused with INVALID_ARGUMENT (detail.reason OUTSIDE_ALLOWED_DIRS, or
+ALLOWED_DIRS_NOT_SET when none is set). Use a path inside detail.allowedDirs; do not look for another
+path to get around it, and tell the user if the file they want is outside.
+
 For what the specification requires, ask pdf-spec-mcp. For whether a file meets it, ask
 pdf-verify-mcp. This server does neither.`;
+
+/**
+ * 許可フォルダーが設定されていないときに、instructions の先頭に置く文（SPEC-WRITER-ALLOWED-DIRS-005）。
+ * 標準エラーは利用者の目に触れにくいので、クライアントが最初に読む instructions にも書く
+ */
+function allowedDirsNotice(): string {
+  const allowed = resolveAllowedDirs();
+  if (allowed.configured && allowed.dirs.length > 0) return '';
+  return `IMPORTANT — NOT CONFIGURED: no folder is allowed for this server to read or write, so every tool call that takes a file path will be refused. Tell the user to set ${ALLOWED_DIRS_ENV} (absolute folders) in the server's env, or to write {"allowedDirs": ["/absolute/folder"]} to ${configFilePath()} (plugin installs: use the config file), then restart the client. Create tools called without outputPath still return the PDF as base64.
+
+`;
+}
 
 export function buildServer(): McpServer {
   const server = new McpServer(
@@ -66,7 +85,7 @@ export function buildServer(): McpServer {
       name: PACKAGE_INFO.name,
       version: PACKAGE_INFO.version,
     },
-    { instructions: INSTRUCTIONS },
+    { instructions: allowedDirsNotice() + INSTRUCTIONS },
   );
 
   for (const tool of tools) {

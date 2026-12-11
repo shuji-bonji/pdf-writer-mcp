@@ -191,6 +191,7 @@ veraPDF 1.30.0 で実測: `pdfa-4` **109/109 COMPLIANT**。CSV を添付した�
       "command": "npx",
       "args": ["-y", "@shuji-bonji/pdf-writer-mcp@latest"],
       "env": {
+        "PDF_WRITER_ALLOWED_DIRS": "/absolute/path/to/pdf-work:/absolute/path/to/fonts",
         "PDF_WRITER_FONT": "/absolute/path/to/NotoSansJP-Regular.otf"
       }
     }
@@ -202,6 +203,26 @@ veraPDF 1.30.0 で実測: `pdfa-4` **109/109 COMPLIANT**。CSV を添付した�
 
 > [!TIP]
 > **`@latest` を付ける（またはバージョンを固定する）ことを推奨します。** バージョン指定なしの `npx -y <pkg>` は、**最初にキャッシュした版を使い続けます**（`-y` はインストール確認を省くだけで、更新確認はしません）。数か月前の版が動き続けることもあります。`@latest` にすると起動のたびにレジストリを確認します。再現性を優先するなら `@0.5.0` のように固定してください。キャッシュを消すには `rm -rf ~/.npm/_npx`。
+
+## 読み書きできるフォルダー（0.34.0 から必須）
+
+このサーバーは、**許可したフォルダーの中だけ**でファイルを読み書きします。0.34.0 から、この設定は**必須**です。パスの引数（`inputPath`・`inputPaths` の各要素・`outputPath`・`outputDir`・`attachmentPath`・`fontPath`）は、シンボリックリンクを解いた実際のパスが許可したフォルダーのどれかの中に無ければ、読む・書く・フォルダーを作るより前に `INVALID_ARGUMENT` で断ります。`detail` には、引数の名前（`argument`）、渡されたパス（`path`）、許可したフォルダー（`allowedDirs`）が入ります。
+
+設定のしかたは 2 つです。
+
+- サーバーの `env` に `PDF_WRITER_ALLOWED_DIRS` を書く。絶対パスのフォルダーを `:`（Windows は `;`）で区切ります（上の例）
+- 設定ファイル `~/.config/pdf-agent-stack/config.json`（`$XDG_CONFIG_HOME/pdf-agent-stack/config.json`。`PDF_AGENT_STACK_CONFIG` で別の場所を指せます）に `allowedDirs` を書く。**plugin として入れたときはこちらを使ってください**。plugin のホストは、サーバーに環境変数を渡しません。両方あれば環境変数が優先します。ファイルは呼び出しのたびに読むので、直したら再起動は要りません
+
+```json
+{ "allowedDirs": ["/Users/me/Documents/pdf-work", "/Users/me/Library/Fonts"] }
+```
+
+- **設定が無いとき:** サーバーは起動しますが、標準エラーに目立つ告知を出し、`instructions` の先頭に `IMPORTANT — NOT CONFIGURED` を置き、パスを伴う呼び出しをすべて断ります（`detail.reason: "ALLOWED_DIRS_NOT_SET"`）。作成の 3 ツールを `outputPath` なしで呼べば、PDF を base64 で返します
+- 相対パス・存在しないパス・フォルダーでない項目は、何も許可しません。使える項目が 1 つも無ければ、どのパスも断ります（`detail.reason: "OUTSIDE_ALLOWED_DIRS"`、`allowedDirs: []`）
+- `fontPath` で渡すフォントも、許可したフォルダーの中に置いてください。`PDF_WRITER_FONT` は確かめません（モデルではなく、サーバーを起動する人が書く値です）
+- 対象外: 確かめてから読み書きするまでの間にシンボリックリンクを差し替えること（同じマシンでプロセスを動かせる相手）と、HTTP に公開したときの認証（このサーバーは stdio だけを持ちます）
+
+理由: ツールを呼ぶのは LLM で、LLM が読んだ文書の中の指示が引数を左右しえます。0.33.1 までは、`attach_file` がプロセスの読めるファイル（SSH の鍵・`.env` など）を何でも PDF に埋め込め、`outputPath` がプロセスの書けるファイルを何でも上書きできました。
 
 ## フォント
 

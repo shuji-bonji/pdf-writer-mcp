@@ -77,7 +77,18 @@ export type FileSystemReason =
 /** `detail` に置く項目 */
 export interface ErrorDetail {
   /** ファイルシステムのエラーの理由。`PARENT_TREE` は、構造の親ツリーが条文に合わないこと（SPEC-WRITER-STRUCT-PARENT-TREE-003） */
-  reason?: FileSystemReason | 'PARENT_TREE' | 'NAME_TREE';
+  reason?:
+    | FileSystemReason
+    | 'PARENT_TREE'
+    | 'NAME_TREE'
+    | 'OUTSIDE_ALLOWED_DIRS'
+    | 'ALLOWED_DIRS_NOT_SET';
+  /** `OUTSIDE_ALLOWED_DIRS`・`ALLOWED_DIRS_NOT_SET`: 断ったパスの引数の名前（配列の要素は `inputPaths/0`） */
+  argument?: string;
+  /** `OUTSIDE_ALLOWED_DIRS`・`ALLOWED_DIRS_NOT_SET`: 使える許可フォルダー（実際のパス） */
+  allowedDirs?: string[];
+  /** `ALLOWED_DIRS_NOT_SET`: 見に行った設定ファイル */
+  configPath?: string;
   /** 書けなかった（読めなかった）パス */
   path?: string;
   /** 元の例外の文（`EACCES: permission denied, open '…'` など） */

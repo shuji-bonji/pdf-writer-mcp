@@ -2,6 +2,68 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.34.0] - 2026-12-12
+
+Proposed version: 0.34.0. **Breaking: the folders this server may read and write must now be set.**
+Until they are, every tool call that takes a file path is refused. See *Migration* below first.
+New capability `allowed-dirs` (`SPEC-WRITER-ALLOWED-DIRS-001`–`005`, OpenSpec change `allowed-dirs`).
+
+### Migration (do this before upgrading)
+
+1. Pick the folders the server should use: where your input PDFs and attachments are, where the
+   output should go, and the folder of any font you pass in `fontPath`.
+2. Either add them to the server's `env` in your MCP client configuration:
+
+   ```json
+   "env": { "PDF_WRITER_ALLOWED_DIRS": "/absolute/path/to/pdf-work:/absolute/path/to/fonts" }
+   ```
+
+   (separate folders with `:`, or `;` on Windows), **or**, if you installed the server as a plugin
+   (plugin hosts do not pass environment variables), write them to
+   `~/.config/pdf-agent-stack/config.json`:
+
+   ```json
+   { "allowedDirs": ["/absolute/path/to/pdf-work", "/absolute/path/to/fonts"] }
+   ```
+
+3. Restart the client. The server's stderr names the folders it uses; without a setting it prints
+   a banner and `initialize` returns instructions that start with `IMPORTANT — NOT CONFIGURED`.
+
+### Security
+
+- **Any file the server process could read could be embedded into a PDF, and any file it could
+  write could be overwritten (CWE-73).** Up to 0.33.1 a path argument only had to be absolute and
+  free of `..`. An LLM steered by a document it read could pass `~/.ssh/id_ed25519` or a `.env`
+  file as `attach_file`'s `attachmentPath` and receive it inside the PDF (`returnBase64: true`), or
+  pass `~/.zshrc` as `outputPath` and replace it with PDF bytes. Reported by an external researcher
+  on 2026-12-11 for `attachmentPath`; the write side had the same cause. Now every path argument
+  (`inputPath`, each of `inputPaths`, `outputPath`, `outputDir`, `attachmentPath`, `fontPath`) is
+  checked before anything is read, written or created: its real path, with symbolic links
+  resolved (for a path that does not exist yet, the nearest existing parent's real path), must be
+  an allowed folder or inside one. A sibling folder that only shares a name prefix
+  (`/work-other` for `/work`) is outside.
+
+### Added
+
+- `PDF_WRITER_ALLOWED_DIRS` and `allowedDirs` in `$XDG_CONFIG_HOME/pdf-agent-stack/config.json`
+  (`~/.config` by default; `PDF_AGENT_STACK_CONFIG` points elsewhere; the environment variable wins;
+  the file is read on every call). Relative, missing and non-folder entries allow nothing.
+- Refusals are `INVALID_ARGUMENT` with `detail.reason` `OUTSIDE_ALLOWED_DIRS` (or
+  `ALLOWED_DIRS_NOT_SET` when nothing is configured, with `detail.configPath`), `detail.argument`
+  (`inputPaths/1` for an array element), `detail.path` as given and `detail.allowedDirs`. The
+  target of a symbolic link is never written into the response. Argument errors (Zod) are still
+  reported first.
+- A stderr banner at startup and an `IMPORTANT — NOT CONFIGURED` notice at the top of the
+  `initialize` instructions when no usable folder is set; the instructions also describe the rule.
+- `SECURITY.md`.
+
+### Unchanged
+
+- The create tools called without `outputPath` (and without `fontPath`) take no path and still
+  return the PDF as base64 when nothing is configured.
+- `PDF_WRITER_FONT` is not checked: it is set by whoever starts the server.
+- `tools/list` (input schemas) does not change.
+
 ## [0.33.1] - 2026-12-11
 
 Proposed version: 0.33.1. Tool inputs do not change. New capability `rewrite-xref-form`

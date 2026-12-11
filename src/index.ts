@@ -13,6 +13,7 @@ import './utils/stdout-guard.js';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { PACKAGE_INFO } from './config.js';
 import { buildServer } from './server.js';
+import { allowedDirsStartupNote, resolveAllowedDirs } from './utils/allowed-dirs.js';
 import { logger } from './utils/logger.js';
 
 async function main(): Promise<void> {
@@ -20,6 +21,11 @@ async function main(): Promise<void> {
   const transport = new StdioServerTransport();
   await server.connect(transport);
   logger.info(PACKAGE_INFO.name, `v${PACKAGE_INFO.version} started (stdio)`);
+  // SPEC-WRITER-ALLOWED-DIRS-005: 許可フォルダーの状態を標準エラーへ。未設定なら目立つ形で
+  const allowed = resolveAllowedDirs();
+  const note = allowedDirsStartupNote(allowed);
+  if (allowed.configured && allowed.dirs.length > 0) logger.info('AllowedDirs', note);
+  else process.stderr.write(`${note}\n`);
 }
 
 main().catch((error) => {
