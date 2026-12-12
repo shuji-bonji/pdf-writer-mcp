@@ -415,3 +415,79 @@ describe('SPEC-WRITER-LOCATIONS-006 公開する引数は outputFile と outputF
     expect([...found].sort()).toEqual([...PUBLIC_PATH_ARGUMENTS].sort());
   });
 });
+
+describe('SPEC-WRITER-LOCATIONS-002 外を指すシンボリックリンク（相対パス）', () => {
+  it('SPEC-WRITER-LOCATIONS-002 外を指すシンボリックリンクの相対パスは OUTSIDE_LOCATIONS で断る', async () => {
+    writeFileSync(join(O, 'deep-hidden-name.pdf'), MARKER);
+    try {
+      symlinkSync(join(O, 'deep-hidden-name.pdf'), join(IN, 'innocent.pdf'));
+    } catch {
+      return; // シンボリックリンクを作れない環境では飛ばす
+    }
+    const r = await call('rotate_pages', { inputPath: 'innocent.pdf', rotation: 90 });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error.code).toBe('INVALID_ARGUMENT');
+    expect(r.error.detail?.reason).toBe('OUTSIDE_LOCATIONS');
+    expect(r.error.detail?.argument).toBe('inputPath');
+    expect(JSON.stringify(r)).not.toContain('deep-hidden-name');
+    expect(JSON.stringify(r)).not.toContain(MARKER);
+  });
+
+  it('SPEC-WRITER-LOCATIONS-002 外を指すフォルダーのリンクの下は、ファイルが無くても OUTSIDE_LOCATIONS で断る', async () => {
+    try {
+      symlinkSync(O, join(IN, 'linked'));
+    } catch {
+      return;
+    }
+    const r = await call('rotate_pages', { inputPath: 'linked/no-such-file.pdf', rotation: 90 });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error.detail?.reason).toBe('OUTSIDE_LOCATIONS');
+    expect(JSON.stringify(r)).not.toContain(O);
+  });
+});
+
+describe('SPEC-WRITER-LOCATIONS-006 0.34.0 までの引数を渡すと、代わりの引数を案内する', () => {
+  async function callOverMcp(
+    name: string,
+    args: Record<string, unknown>,
+  ): Promise<{ isError: boolean; text: string }> {
+    const server = buildServer();
+    const client = new Client({ name: 'locations-removed', version: '0' });
+    const [c, s] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(s), client.connect(c)]);
+    try {
+      const r = await client.callTool({ name, arguments: args });
+      // biome-ignore lint/suspicious/noExplicitAny: 応答の content を読む
+      const text = ((r.content as any[]) ?? []).map((x) => x.text ?? '').join('\n');
+      return { isError: r.isError === true, text };
+    } catch (e) {
+      return { isError: true, text: e instanceof Error ? e.message : String(e) };
+    } finally {
+      await client.close();
+    }
+  }
+
+  it('SPEC-WRITER-LOCATIONS-006 outputPath を渡すと outputFile を案内する', async () => {
+    const r = await callOverMcp('create_text_pdf', { text: 'x', outputPath: join(O, 'out.pdf') });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain('"outputPath" was removed in 0.35.0');
+    expect(r.text).toContain('"outputFile"');
+    expect(existsSync(join(O, 'out.pdf'))).toBe(false);
+  });
+
+  it('SPEC-WRITER-LOCATIONS-006 split_pdf に outputDir を渡すと outputFolder を案内する', async () => {
+    const input = await makePdf(IN, 'in.pdf');
+    const r = await callOverMcp('split_pdf', { inputPath: input, ranges: ['1'], outputDir: O });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain('"outputDir" was removed in 0.35.0');
+    expect(r.text).toContain('"outputFolder"');
+  });
+
+  it('SPEC-WRITER-LOCATIONS-006 ほかの宣言に無いキーは今までどおり Unrecognized key', async () => {
+    const r = await callOverMcp('create_text_pdf', { text: 'x', noSuchKey: 1 });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain('Unrecognized key: "noSuchKey"');
+  });
+});

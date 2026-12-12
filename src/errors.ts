@@ -191,7 +191,7 @@ export function outputWriteError(path: string, error: unknown): PdfWriterError {
     `Cannot write the output file "${path}": ${REASON_TEXT[reason]}${typeof errno === 'string' ? ` (${errno})` : ''}`,
     'INVALID_ARGUMENT',
     {
-      hint: 'Pass an outputPath in a folder this server can write to, or fix the permissions of the folder.',
+      hint: 'Pass another outputFile / outputFolder (relative to PDF_OUTPUT_DIR), or ask the user to fix the permissions of the output folder.',
       detail: { reason, path, cause },
     },
   );

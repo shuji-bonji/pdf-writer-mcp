@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+Proposed version: 0.35.1 (the maintainer decides). Clearer refusals; nothing new is refused and
+nothing refused before is now allowed. Changed `SPEC-WRITER-LOCATIONS-002` and `006`. OpenSpec
+change `clearer-refusals`.
+
+### Changed
+
+- Passing `outputPath`, or `outputDir` to `split_pdf`, is still refused, but the message now says
+  that the argument was removed in 0.35.0 and names its replacement (`outputFile` /
+  `outputFolder`) and how to write it. Before, the message was only
+  `Unrecognized key: "outputPath"`. `tools/list` is unchanged.
+- A relative read path that leads outside the input folders and the output folder through a
+  symbolic link inside them is refused with `INVALID_ARGUMENT` (`detail.reason:
+  OUTSIDE_LOCATIONS`) instead of `DOC_NOT_FOUND` (`NOT_FOUND_IN_LOCATIONS`). The link target is
+  neither checked for existence nor written in the response. `src/services/locations.ts` is the
+  same file in pdf-reader-mcp and pdf-verify-mcp.
+- The hint of a failed write (`INVALID_ARGUMENT`, `SPEC-WRITER-COMMON-ERRORS-006`) named the removed
+  `outputPath`; it now names `outputFile` / `outputFolder` and the output folder.
+
 ## [0.35.0] - 2026-12-12
 
 Proposed version: 0.35.0 (the maintainer decides). **Breaking: the single `allowedDirs` setting

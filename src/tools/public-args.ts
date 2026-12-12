@@ -75,6 +75,37 @@ const zOutputFolder = z
       'Missing subfolders are created. Replaces outputDir (removed in 0.35.0).',
   );
 
+/**
+ * 0.34.0 までの引数と、その代わりの引数。渡されたら、宣言に無いキーとして断ったうえで
+ * 代わりの引数を案内する（`tools/list` には出さない。SPEC-WRITER-LOCATIONS-006）
+ */
+const REMOVED_ARGUMENTS: Readonly<Record<string, { replacement: string; how: string }>> = {
+  outputPath: {
+    replacement: 'outputFile',
+    how: 'a file name relative to the output folder set when the server was started (PDF_OUTPUT_DIR), e.g. "report.pdf" or "2026/report.pdf"; add overwrite: true to replace an existing file',
+  },
+  outputDir: {
+    replacement: 'outputFolder',
+    how: 'a folder relative to the output folder set when the server was started (PDF_OUTPUT_DIR), e.g. "parts" or "." for the output folder itself',
+  },
+};
+
+/** 宣言に無いキーの誤り文。0.34.0 までの引数なら、代わりの引数を名指す */
+export function unrecognizedKeysMessage(
+  keys: readonly string[],
+  declared: readonly string[],
+): string {
+  return keys
+    .map((key) => {
+      const removed = REMOVED_ARGUMENTS[key];
+      if (removed && declared.includes(removed.replacement)) {
+        return `"${key}" was removed in 0.35.0 and is not accepted. Pass "${removed.replacement}" instead: ${removed.how}.`;
+      }
+      return `Unrecognized key: "${key}"`;
+    })
+    .join(', ');
+}
+
 function isOptional(field: ZodType): boolean {
   return field.safeParse(undefined).success;
 }
@@ -105,7 +136,15 @@ export function toPublicSchema(schema: ZodObject<any>): ZodObject<any> {
       shape[key] = field;
     }
   }
-  const out = z.object(shape).strict();
+  const declared = Object.keys(shape);
+  const out = z
+    .object(shape, {
+      error: (issue) =>
+        issue.code === 'unrecognized_keys'
+          ? unrecognizedKeysMessage(issue.keys, declared)
+          : undefined,
+    })
+    .strict();
   cache.set(schema, out);
   return out;
 }
