@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.35.1] - 2026-12-12
 
 Proposed version: 0.35.1 (the maintainer decides). Clearer refusals; nothing new is refused and
 nothing refused before is now allowed. Changed `SPEC-WRITER-LOCATIONS-002` and `006`. OpenSpec
