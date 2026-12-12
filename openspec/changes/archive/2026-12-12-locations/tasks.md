@@ -21,7 +21,7 @@
 ## 3. 確認
 
 - [x] 3.1 `TEST_FONT_PATH` なし・ありの両方で test、typecheck、check、build、`openspec validate --all` が終了コード 0
-- [ ] 3.2 `spec-ids check` は、archive の前は `SPEC-WRITER-ALLOWED-DIRS-001`〜`005`（正本にあってテストに無い）で落ちる。archive は人が次の順で行う（クローンの写しで確かめた。OpenSpec 1.14.1 は、要求が 0 件になる capability を archive で消せず、正本の front matter があると止まる）:
+- [x] 3.2 `spec-ids check` は、archive の前は `SPEC-WRITER-ALLOWED-DIRS-001`〜`005`（正本にあってテストに無い）で落ちる。archive は人が次の順で行う（クローンの写しで確かめた。OpenSpec 1.14.1 は、要求が 0 件になる capability を archive で消せず、正本の front matter があると止まる）:
   1. proposal.md に `approved` と `pr` を書く
   2. `git rm openspec/specs/allowed-dirs/spec.md` と `git rm -r openspec/changes/locations/specs/allowed-dirs`（消す理由と移行は、この差分と proposal.md に残っている）
   3. `npx openspec archive locations --yes`
