@@ -10,6 +10,7 @@
  * オブジェクト横断の refine はフルスキーマ側にしか無いため parseArgs を必ず通す。
  */
 
+import type { ZodObject, z } from 'zod';
 import { buildPdf } from '../services/builder.js';
 import { addAnnotation } from '../services/edit-annotation.js';
 import { attachFileToPdf } from '../services/edit-attach.js';
@@ -43,7 +44,6 @@ import type {
   TagFormFieldsResult,
   WatermarkResult,
 } from '../types/index.js';
-import { assertArgsAllowed } from '../utils/allowed-dirs.js';
 import {
   AddAnnotationSchema,
   AddBookmarksSchema,
@@ -62,11 +62,14 @@ import {
   parseArgs,
   ReorderPagesSchema,
   RotatePagesSchema,
+  SetMetadataInputSchema,
   SetMetadataSchema,
   SplitPdfSchema,
   StampPageNumbersSchema,
   TagFormFieldsSchema,
+  withSetMetadataRules,
 } from '../utils/validation.js';
+import { toInternalArgs, toPublicSchema } from './public-args.js';
 
 export async function handleCreateTextPdf(args: unknown): Promise<CreateResult> {
   const a = parseArgs(CreateTextSchema, args);
@@ -191,19 +194,24 @@ export async function handleEnsurePdfa(args: unknown): Promise<EnsurePdfaResult>
 }
 
 /**
- * パスの引数を、許可したフォルダーの中か確かめてから、ハンドラを呼ぶ
- * （SPEC-WRITER-ALLOWED-DIRS-001〜005）。読む・書く・フォルダーを作るより前に確かめる。
+ * 公開の引数（`outputFile`・`outputFolder`・相対パス）を検査し、読める場所と出力先に照らして
+ * 内部の引数（絶対パスの `outputPath`・`outputDir`）に直してから、ハンドラを呼ぶ
+ * （SPEC-WRITER-LOCATIONS-001〜006）。読む・書く・フォルダーを作るより前に確かめる。
  * 確かめる箇所をここ 1 つにまとめ、ツールや引数を足したときに漏れない形にする。
  */
 function guarded<T>(
-  schema: Parameters<typeof parseArgs>[0],
+  // biome-ignore lint/suspicious/noExplicitAny: ツールごとに形が違う ZodObject
+  schema: ZodObject<any>,
   handler: (args: unknown) => Promise<T>,
+  // biome-ignore lint/suspicious/noExplicitAny: 同上
+  rules: (s: ZodObject<any>) => z.ZodType = (s) => s,
 ): (args: unknown) => Promise<T> {
+  // オブジェクト横断の規則（set_metadata）も、場所の検査より前に当てる
+  const publicSchema = rules(toPublicSchema(schema));
   return async (args: unknown) => {
     // 引数の形の誤り（Zod）を先に返す。パスの検査はその後、読む・書くより前
-    parseArgs(schema, args);
-    assertArgsAllowed(args);
-    return handler(args);
+    const parsed = parseArgs(publicSchema, args) as Record<string, unknown>;
+    return handler(toInternalArgs(parsed));
   };
 }
 
@@ -216,7 +224,10 @@ export const toolHandlers: Record<string, (args: any) => Promise<unknown>> = {
   create_text_pdf: guarded(CreateTextSchema, handleCreateTextPdf),
   create_markdown_pdf: guarded(CreateMarkdownSchema, handleCreateMarkdownPdf),
   create_table_pdf: guarded(CreateTableSchema, handleCreateTablePdf),
-  set_metadata: guarded(SetMetadataSchema, handleSetMetadata),
+  set_metadata: guarded(SetMetadataInputSchema, handleSetMetadata, (s) =>
+    // biome-ignore lint/suspicious/noExplicitAny: 公開の形にも同じ規則を当てる
+    withSetMetadataRules(s as any),
+  ),
   merge_pdfs: guarded(MergePdfsSchema, handleMergePdfs),
   split_pdf: guarded(SplitPdfSchema, handleSplitPdf),
   extract_pages: guarded(ExtractPagesSchema, handleExtractPages),

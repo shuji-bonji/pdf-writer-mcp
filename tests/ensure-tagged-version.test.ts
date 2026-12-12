@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildServer } from '../src/server.js';
+import { asPublic } from './helpers/public-args.js';
 
 let client: Client;
 let dir: string;
@@ -24,7 +25,7 @@ async function call(
   name: string,
   args: Record<string, unknown>,
 ): Promise<{ isError: boolean; body: Body }> {
-  const result = (await client.callTool({ name, arguments: args })) as {
+  const result = (await client.callTool({ name, arguments: asPublic(args) })) as {
     isError?: boolean;
     content: Array<{ type: string; text?: string }>;
   };

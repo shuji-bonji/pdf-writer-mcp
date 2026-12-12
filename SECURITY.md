@@ -21,8 +21,10 @@ version; use `@latest` or pin the fixed version.
 - This server speaks stdio only and has no authentication. If you expose it over HTTP, put
   authentication in front of it.
 - The tools are called by an LLM, whose arguments can be steered by the documents it reads.
-  Since 0.34.0 the server reads and writes files only inside the folders listed in
-  `PDF_WRITER_ALLOWED_DIRS` or `allowedDirs` in `~/.config/pdf-agent-stack/config.json`, and
-  refuses every path when neither is set. Allow only the folders the work needs; do not allow your
-  home folder as a whole.
+  Since 0.35.0 the server reads files only inside the input folders (`PDF_INPUT_DIRS` /
+  `inputDirs`) and the output folder (`PDF_OUTPUT_DIR` / `outputDir`), set in the environment or
+  in `~/.config/pdf-agent-stack/config.json`, and writes only inside the output folder
+  (`outputFile` / `outputFolder` are relative to it; an existing file needs `overwrite: true`).
+  Every path is refused when neither folder is set. Set only the folders the work needs; do not
+  set your home folder as a whole.
 - Run the server as a user that can read and write only what it should.

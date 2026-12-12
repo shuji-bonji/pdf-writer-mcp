@@ -20,6 +20,7 @@ import {
 } from '../src/errors.js';
 import { buildServer } from '../src/server.js';
 import { handleCreateTextPdf } from '../src/tools/handlers.js';
+import { asPublic } from './helpers/public-args.js';
 
 const TOP_LEVEL = new Set(['error', 'code', 'retryable', 'hint', 'next_actions', 'detail']);
 const JAPANESE = /[぀-ヿ㐀-鿿]/;
@@ -33,7 +34,7 @@ async function call(
   args: Record<string, unknown>,
   // biome-ignore lint/suspicious/noExplicitAny: 応答の形そのものを検査する
 ): Promise<{ isError: boolean; body: any }> {
-  const result = (await client.callTool({ name, arguments: args })) as {
+  const result = (await client.callTool({ name, arguments: asPublic(args) })) as {
     isError?: boolean;
     content: Array<{ type: string; text?: string }>;
   };

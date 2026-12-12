@@ -14,6 +14,7 @@
  */
 
 /** family 共通コードの部分集合 + writer 固有拡張 */
+import { LocationError, type LocationReason } from './services/locations.js';
 export type WriterErrorCode =
   // 引数・入力（クライアント責任）
   | 'INVALID_ARGUMENT'
@@ -77,17 +78,16 @@ export type FileSystemReason =
 /** `detail` に置く項目 */
 export interface ErrorDetail {
   /** ファイルシステムのエラーの理由。`PARENT_TREE` は、構造の親ツリーが条文に合わないこと（SPEC-WRITER-STRUCT-PARENT-TREE-003） */
-  reason?:
-    | FileSystemReason
-    | 'PARENT_TREE'
-    | 'NAME_TREE'
-    | 'OUTSIDE_ALLOWED_DIRS'
-    | 'ALLOWED_DIRS_NOT_SET';
-  /** `OUTSIDE_ALLOWED_DIRS`・`ALLOWED_DIRS_NOT_SET`: 断ったパスの引数の名前（配列の要素は `inputPaths/0`） */
+  reason?: FileSystemReason | 'PARENT_TREE' | 'NAME_TREE' | LocationReason;
+  /** 場所の規則（SPEC-WRITER-LOCATIONS）で断ったパスの引数の名前（配列の要素は `inputPaths/0`） */
   argument?: string;
-  /** `OUTSIDE_ALLOWED_DIRS`・`ALLOWED_DIRS_NOT_SET`: 使える許可フォルダー（実際のパス） */
-  allowedDirs?: string[];
-  /** `ALLOWED_DIRS_NOT_SET`: 見に行った設定ファイル */
+  /** 場所の規則: 使える入力の置き場所（実際のパス） */
+  inputDirs?: string[];
+  /** 場所の規則: 出力先（実際のパス） */
+  outputDir?: string;
+  /** `AMBIGUOUS_PATH`: 相対パスが見つかった場所の候補（絶対パス） */
+  candidates?: string[];
+  /** `LOCATIONS_NOT_SET`・`OUTPUT_DIR_NOT_SET`: 見に行った設定ファイル */
   configPath?: string;
   /** 書けなかった（読めなかった）パス */
   path?: string;
@@ -204,6 +204,16 @@ export function invalidArg(message: string): PdfWriterError {
 
 /** 投げられた値を family 形式のエラー応答へ変換する */
 export function toStructuredError(error: unknown): WriterServiceError {
+  // 読める場所と出力先の規則（0.35.0。src/services/locations.ts は reader・verify と同じファイル）
+  if (error instanceof LocationError) {
+    return {
+      error: error.message,
+      code: error.code,
+      retryable: RETRYABLE[error.code],
+      hint: error.hint,
+      detail: { ...(error.detail as ErrorDetail), reason: error.reason },
+    };
+  }
   if (error instanceof PdfWriterError) {
     const out: WriterServiceError = {
       error: error.message,

@@ -37,6 +37,7 @@ import {
   StampPageNumbersSchema,
   TagFormFieldsSchema,
 } from '../utils/validation.js';
+import { toPublicSchema } from './public-args.js';
 
 export interface ToolAnnotations {
   readOnlyHint: boolean;
@@ -83,7 +84,7 @@ export const tools: ToolDefinition[] = [
     title: 'Create PDF from Plain Text',
     description:
       'Create a PDF from plain text. Honours line breaks (\\n) and treats blank lines as paragraph breaks. Long lines wrap automatically.',
-    inputSchema: CreateTextSchema,
+    inputSchema: toPublicSchema(CreateTextSchema),
     annotations: base,
   },
   {
@@ -96,7 +97,7 @@ export const tools: ToolDefinition[] = [
       'With tagged: true each item is LI > Lbl (bullet/number) + LBody and each L states ListNumbering (Decimal or Disc) (v0.25.0). ' +
       'A nested list sits inside its parent LBody under PDF/UA-1, and directly in the parent L right after the item under PDF/UA-2 ' +
       '(pdfVersion "2.0"; ISO 32000-2 §14.8.4.8.2) (v0.27.0).',
-    inputSchema: CreateMarkdownSchema,
+    inputSchema: toPublicSchema(CreateMarkdownSchema),
     annotations: base,
   },
   {
@@ -104,7 +105,7 @@ export const tools: ToolDefinition[] = [
     title: 'Create Table PDF',
     description:
       'Create a ruled table PDF from headers and row data. Column widths are computed from the content, cells wrap, and the header row is redrawn after page breaks.',
-    inputSchema: CreateTableSchema,
+    inputSchema: toPublicSchema(CreateTableSchema),
     annotations: base,
   },
   {
@@ -117,7 +118,7 @@ export const tools: ToolDefinition[] = [
       'On a PDF 2.0 input the values go to XMP and no new Info entries are added (ISO 32000-2 14.3.3 deprecates Info metadata); on a PDF/UA-2 input the existing Info entries are moved to XMP and removed. The output keeps the version of its input. ' +
       'tdmReservation (0 | 1) and tdmPolicy (URL) write the W3C TDM Reservation Protocol statement to XMP (tdm:reservation / tdm:policy, namespace http://www.w3.org/ns/tdmrep/); a document without XMP gets one. When the document declares PDF/A, the tdmrep schema is also described in pdfaExtension:schemas, so veraPDF does not fail ISO 19005-2 6.6.2.3 on it. ' +
       'For signed PDFs, preserveSignatures: true updates while keeping the signatures intact.',
-    inputSchema: SetMetadataInputSchema,
+    inputSchema: toPublicSchema(SetMetadataInputSchema),
     annotations: base,
   },
   {
@@ -127,7 +128,7 @@ export const tools: ToolDefinition[] = [
       'Merge multiple PDFs into one, in the given order. Document metadata is carried over from the first file. ' +
       'The output keeps the version of the inputs; when they mix PDF 2.0 and PDF 1.x the call is refused unless pdfVersion is given — "2.0" is an explicit conversion, and versions are never lowered. ' +
       PAGE_COPY_NOTE,
-    inputSchema: MergePdfsSchema,
+    inputSchema: toPublicSchema(MergePdfsSchema),
     annotations: base,
   },
   {
@@ -137,7 +138,7 @@ export const tools: ToolDefinition[] = [
       'Split a PDF into multiple files by page range. Each element of ranges becomes one file, ' +
       'named "<prefix>1.pdf", "<prefix>2.pdf", and so on. ' +
       PAGE_COPY_NOTE,
-    inputSchema: SplitPdfSchema,
+    inputSchema: toPublicSchema(SplitPdfSchema),
     annotations: base,
   },
   {
@@ -146,21 +147,21 @@ export const tools: ToolDefinition[] = [
     description:
       'Create a new PDF containing only the given pages. The given order is preserved, so extraction doubles as reordering. ' +
       PAGE_COPY_NOTE,
-    inputSchema: ExtractPagesSchema,
+    inputSchema: toPublicSchema(ExtractPagesSchema),
     annotations: base,
   },
   {
     name: 'delete_pages',
     title: 'Delete Pages',
     description: `Create a new PDF with the given pages removed. Deleting every page is an error. ${PAGE_COPY_NOTE}`,
-    inputSchema: DeletePagesSchema,
+    inputSchema: toPublicSchema(DeletePagesSchema),
     annotations: { ...base, destructiveHint: true },
   },
   {
     name: 'reorder_pages',
     title: 'Reorder Pages',
     description: `Reorder pages. order must list every page exactly once, in the new order. ${PAGE_COPY_NOTE}`,
-    inputSchema: ReorderPagesSchema,
+    inputSchema: toPublicSchema(ReorderPagesSchema),
     annotations: base,
   },
   {
@@ -172,7 +173,7 @@ export const tools: ToolDefinition[] = [
       'When the input declares PDF/UA-2, each bookmark goes to a structure destination as ISO 14289-2 §8.8 requires: ' +
       'a GoTo action whose SD names the structure element that starts on the target page, with D kept as the page ' +
       'destination for viewers that do not read SD. A page with no structure content gets a page destination and is named in warnings (v0.27.0).',
-    inputSchema: AddBookmarksSchema,
+    inputSchema: toPublicSchema(AddBookmarksSchema),
     annotations: base,
   },
   {
@@ -183,7 +184,7 @@ export const tools: ToolDefinition[] = [
       'Coordinates are in PDF space (origin bottom-left, pt). ' +
       'For signed PDFs, preserveSignatures: true appends an incremental update without invalidating existing signatures ' +
       '(in tagged documents the enclosure in an Annot structure element rides the same update, preserving PDF/UA conformance).',
-    inputSchema: AddAnnotationSchema,
+    inputSchema: toPublicSchema(AddAnnotationSchema),
     annotations: { ...base, idempotentHint: false },
   },
   {
@@ -192,7 +193,7 @@ export const tools: ToolDefinition[] = [
     description:
       'Stamp a page number on each page. In tagged PDFs the stamp is wrapped as an Artifact, preserving PDF/UA conformance. ' +
       'Formats containing CJK text need fontPath or the PDF_WRITER_FONT environment variable.',
-    inputSchema: StampPageNumbersSchema,
+    inputSchema: toPublicSchema(StampPageNumbersSchema),
     annotations: base,
   },
   {
@@ -202,7 +203,7 @@ export const tools: ToolDefinition[] = [
       'Overlay a diagonal watermark across the middle of each page ("社外秘" / "DRAFT" / "COPY", etc.). ' +
       'Drawn faintly behind the content by default. In tagged PDFs it is wrapped as an Artifact, preserving PDF/UA conformance. ' +
       'CJK watermarks need fontPath or the PDF_WRITER_FONT environment variable.',
-    inputSchema: AddWatermarkSchema,
+    inputSchema: toPublicSchema(AddWatermarkSchema),
     annotations: base,
   },
   {
@@ -214,7 +215,7 @@ export const tools: ToolDefinition[] = [
       'CJK values need fontPath or the PDF_WRITER_FONT environment variable. ' +
       'flatten: true makes the form non-interactive after filling, but on a tagged PDF that breaks PDF/UA conformance ' +
       'and additionally requires allowBreakingTags: true. XFA forms are not supported.',
-    inputSchema: FillFormSchema,
+    inputSchema: toPublicSchema(FillFormSchema),
     annotations: base,
   },
   {
@@ -226,7 +227,7 @@ export const tools: ToolDefinition[] = [
       'PDF_WRITER_FONT in case appearances must be regenerated. ' +
       'On tagged PDFs, Widget annotations disappear and Form structure elements are left dangling, ' +
       'so it refuses by default (allowBreakingTags: true to force).',
-    inputSchema: FlattenFormSchema,
+    inputSchema: toPublicSchema(FlattenFormSchema),
     annotations: { ...base, destructiveHint: true },
   },
   {
@@ -240,7 +241,7 @@ export const tools: ToolDefinition[] = [
       'Widgets already bound to the structure tree are skipped, so it is safe to run repeatedly. ' +
       "Untagged documents are out of scope (rebuild with the create tools' tagged: true, or run ensure_tagged first). " +
       'For signed PDFs, preserveSignatures: true repairs while keeping the signatures intact (approval signatures only; certification signatures are refused).',
-    inputSchema: TagFormFieldsSchema,
+    inputSchema: toPublicSchema(TagFormFieldsSchema),
     annotations: base,
   },
   {
@@ -262,7 +263,7 @@ export const tools: ToolDefinition[] = [
       'PDF/UA-1 (pdfuaid:part 1) for PDF 1.0 to 1.7 (ISO 14289-1 §6.1), PDF/UA-2 (pdfuaid:part 2, rev 2024) for PDF 2.0 ' +
       '(ISO 14289-2 §6.1). For PDF 2.0, a new tree puts Document and P in the PDF 2.0 namespace; an existing tree whose ' +
       'root is not a single Document in that namespace (ISO 14289-2 §8.2.5.2) is left as it is and named in warnings (v0.27.0).',
-    inputSchema: EnsureTaggedSchema,
+    inputSchema: toPublicSchema(EnsureTaggedSchema),
     annotations: base,
   },
   {
@@ -294,7 +295,7 @@ export const tools: ToolDefinition[] = [
       'Conversely, **"pdfa-3b" is refused (next_actions: flavour "pdfa-4") when the input declares PDF/UA-2**, which requires ' +
       'PDF 2.0 (ISO 14289-2 §6.1) while PDF/A-3 requires a PDF 1.x header. PDF/A-4 and PDF/UA-2 can both hold (v0.27.0). ' +
       'The result reports previousDeclaration — the PDF/A the input already claimed, { part, conformance } or null (it replaced wasDeclared in v0.24.0).',
-    inputSchema: EnsurePdfaSchema,
+    inputSchema: toPublicSchema(EnsurePdfaSchema),
     annotations: base,
   },
   {
@@ -307,14 +308,14 @@ export const tools: ToolDefinition[] = [
       "Neither PDF/A nor attachments is a requirement of Japan's Electronic Bookkeeping Act (電子帳簿保存法): " +
       'its rule for electronic transactions (Enforcement Regulation Art. 4(1)) asks for a timestamp, ' +
       'a system that records or prevents corrections, or internal rules against unjustified changes.',
-    inputSchema: AttachFileSchema,
+    inputSchema: toPublicSchema(AttachFileSchema),
     annotations: base,
   },
   {
     name: 'rotate_pages',
     title: 'Rotate Pages',
     description: 'Rotate pages clockwise (90/180/270 degrees). All pages when pages is omitted.',
-    inputSchema: RotatePagesSchema,
+    inputSchema: toPublicSchema(RotatePagesSchema),
     annotations: base,
   },
 ];

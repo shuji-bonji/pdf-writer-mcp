@@ -13,7 +13,7 @@ const EXPECTED_TOOLS: Record<string, string[]> = {
   create_table_pdf: ['headers', 'rows'],
   set_metadata: ['inputPath'],
   merge_pdfs: ['inputPaths'],
-  split_pdf: ['inputPath', 'ranges', 'outputDir'],
+  split_pdf: ['inputPath', 'ranges', 'outputFolder'],
   extract_pages: ['inputPath', 'pages'],
   delete_pages: ['inputPath', 'pages'],
   reorder_pages: ['inputPath', 'order'],

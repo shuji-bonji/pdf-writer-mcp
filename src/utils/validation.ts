@@ -246,8 +246,11 @@ export const splitPdfShape = {
   prefix: z
     .string()
     .min(1)
+    .refine((p) => !/[/\\]/.test(p) && p !== '.' && p !== '..', {
+      message: 'must be a file name prefix without "/" or "\\"',
+    })
     .optional()
-    .describe('Output filename prefix. Default "<input name>-part".'),
+    .describe('Output filename prefix (no folder separators). Default "<input name>-part".'),
   allowBreakingSignatures: commonEditShape.allowBreakingSignatures,
 } as const;
 
@@ -596,22 +599,42 @@ export const CreateTableSchema = z.object(createTableShape).strict();
  */
 export const SetMetadataInputSchema = z.object(setMetadataShape).strict();
 
-export const SetMetadataSchema = SetMetadataInputSchema.refine(
-  (a) =>
-    a.title !== undefined ||
-    a.author !== undefined ||
-    a.subject !== undefined ||
-    a.keywords !== undefined ||
-    a.creator !== undefined ||
-    a.tdmReservation !== undefined,
-  {
-    message:
-      'set_metadata requires at least one of: title, author, subject, keywords, creator, tdmReservation',
-  },
-).refine((a) => a.tdmPolicy === undefined || a.tdmReservation !== undefined, {
-  message:
-    'tdmPolicy requires tdmReservation (W3C TDMRep: a policy without a reservation statement has no meaning)',
-});
+/**
+ * set_metadata のオブジェクト横断の規則。内部のスキーマ（絶対パス）と公開のスキーマ（0.35.0、
+ * 相対パスも受ける。tools/public-args.ts）の両方に同じ規則を当てるため、関数にしてある
+ */
+export function withSetMetadataRules<
+  T extends z.ZodType<{
+    title?: string;
+    author?: string;
+    subject?: string;
+    keywords?: string[];
+    creator?: string;
+    tdmReservation?: 0 | 1;
+    tdmPolicy?: string;
+  }>,
+>(schema: T) {
+  return schema
+    .refine(
+      (a) =>
+        a.title !== undefined ||
+        a.author !== undefined ||
+        a.subject !== undefined ||
+        a.keywords !== undefined ||
+        a.creator !== undefined ||
+        a.tdmReservation !== undefined,
+      {
+        message:
+          'set_metadata requires at least one of: title, author, subject, keywords, creator, tdmReservation',
+      },
+    )
+    .refine((a) => a.tdmPolicy === undefined || a.tdmReservation !== undefined, {
+      message:
+        'tdmPolicy requires tdmReservation (W3C TDMRep: a policy without a reservation statement has no meaning)',
+    });
+}
+
+export const SetMetadataSchema = withSetMetadataRules(SetMetadataInputSchema);
 export const MergePdfsSchema = z.object(mergePdfsShape).strict();
 export const SplitPdfSchema = z.object(splitPdfShape).strict();
 export const ExtractPagesSchema = z.object(extractPagesShape).strict();

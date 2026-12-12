@@ -13,7 +13,7 @@
 ## ツール
 
 > [!IMPORTANT]
-> **ファイルパスはすべて絶対パスで指定してください**（v0.7.0〜）。相対パスと `..` を含むパスは拒否されます — 相対パスは MCP ホストの作業ディレクトリ基準で解決されるため、意図しない場所を指します。対象は `inputPath` / `inputPaths` / `outputPath` / `outputDir` / `fontPath` / `attachmentPath`。100MB を超える入力 PDF も拒否されます。
+> **ファイルは、サーバーの起動時に設定したフォルダーの中だけで読み書きします**（0.35.0〜。[フォルダーの設定](#フォルダーの設定0350-から必須)）。読むパス（`inputPath` / `inputPaths` / `attachmentPath` / `fontPath`）は、そのフォルダーからの相対パスでも渡せます。出力は `outputFile`（`split_pdf` は `outputFolder`）に、出力先からの相対パスで指定します。`outputPath` と `outputDir` は 0.35.0 で廃止しました。`..` を含むパスは拒否します。100MB を超える入力 PDF も拒否します。
 
 ### 生成
 
@@ -23,7 +23,7 @@
 | `create_markdown_pdf` | Markdown — 見出し / 段落 / 箇条書き・番号リスト / コードブロック / 引用 / 水平線 / 表 |
 | `create_table_pdf` | 罫線付き表 — 列幅の自動算出、セル内折り返し、改ページ時のヘッダ再描画 |
 
-共通オプション: `outputPath` / `returnBase64` / `fontPath` / `fontSize` / `pageSize`（A4/A3/A5/LETTER/LEGAL）/ `margin` / `title` / `drawTitle` / `author` / `onMissingGlyph` / `tagged` / `lang` / `pdfVersion`。
+共通オプション: `outputFile` / `overwrite` / `returnBase64` / `fontPath` / `fontSize` / `pageSize`（A4/A3/A5/LETTER/LEGAL）/ `margin` / `title` / `drawTitle` / `author` / `onMissingGlyph` / `tagged` / `lang` / `pdfVersion`。
 
 ### PDF 2.0 出力（v0.16.0）
 
@@ -135,7 +135,7 @@ XMP を書き直すツール（`set_metadata`・`ensure_pdfa`）は、渡され�
 | `ensure_pdfa` | 既存 PDF を **PDF/A-3b / PDF/A-4 / PDF/A-4f** の「器」に載せる（`flavour`） → [長期保存の器](#長期保存の器ensure_pdfa) |
 | `add_watermark` | 斜めの透かしを重ねる（"社外秘" / "DRAFT"）。既定で本文の背面。タグ付き PDF では Artifact になる |
 
-共通オプション: `outputPath` / `returnBase64` / `allowBreakingSignatures`。
+共通オプション: `outputFile` / `overwrite` / `returnBase64` / `allowBreakingSignatures`。
 
 > [!IMPORTANT]
 > **署名済み PDF の編集**: 通常の保存はファイル全体を書き直すため、通常の編集では既存の電子署名は必ず無効化されます。`/ByteRange` を含む PDF は既定でエラーになります。
@@ -191,7 +191,8 @@ veraPDF 1.30.0 で実測: `pdfa-4` **109/109 COMPLIANT**。CSV を添付した�
       "command": "npx",
       "args": ["-y", "@shuji-bonji/pdf-writer-mcp@latest"],
       "env": {
-        "PDF_WRITER_ALLOWED_DIRS": "/absolute/path/to/pdf-work:/absolute/path/to/fonts",
+        "PDF_INPUT_DIRS": "/absolute/path/to/pdf-in:/absolute/path/to/fonts",
+        "PDF_OUTPUT_DIR": "/absolute/path/to/pdf-out",
         "PDF_WRITER_FONT": "/absolute/path/to/NotoSansJP-Regular.otf"
       }
     }
@@ -204,25 +205,45 @@ veraPDF 1.30.0 で実測: `pdfa-4` **109/109 COMPLIANT**。CSV を添付した�
 > [!TIP]
 > **`@latest` を付ける（またはバージョンを固定する）ことを推奨します。** バージョン指定なしの `npx -y <pkg>` は、**最初にキャッシュした版を使い続けます**（`-y` はインストール確認を省くだけで、更新確認はしません）。数か月前の版が動き続けることもあります。`@latest` にすると起動のたびにレジストリを確認します。再現性を優先するなら `@0.5.0` のように固定してください。キャッシュを消すには `rm -rf ~/.npm/_npx`。
 
-## 読み書きできるフォルダー（0.34.0 から必須）
+## フォルダーの設定（0.35.0 から必須）
 
-このサーバーは、**許可したフォルダーの中だけ**でファイルを読み書きします。0.34.0 から、この設定は**必須**です。パスの引数（`inputPath`・`inputPaths` の各要素・`outputPath`・`outputDir`・`attachmentPath`・`fontPath`）は、シンボリックリンクを解いた実際のパスが許可したフォルダーのどれかの中に無ければ、読む・書く・フォルダーを作るより前に `INVALID_ARGUMENT` で断ります。`detail` には、引数の名前（`argument`）、渡されたパス（`path`）、許可したフォルダー（`allowedDirs`）が入ります。
+このサーバーは、**起動時に設定したフォルダーの中だけ**でファイルを読み書きします。この設定は**必須**です。フォルダーは目的ごとに 2 種類あり、同じ設定を pdf-reader-mcp・pdf-verify-mcp と共有します。
+
+- **入力の置き場所**（`PDF_INPUT_DIRS`・`inputDirs`）: 入力の PDF・添付するファイル・フォントを置くフォルダーです。サーバーは読むだけで、書き込みません。複数指定できます。
+- **出力先**（`PDF_OUTPUT_DIR`・`outputDir`）: サーバーが書く唯一のフォルダーです。読むこともできるので、作った PDF をファイル名だけでもう一度編集できます。
+
+読むパス（`inputPath`・`inputPaths` の各要素・`attachmentPath`・`fontPath`）:
+
+- **絶対パス**は、シンボリックリンクを解いた実際のパスが上のどちらかのフォルダーの中に無ければ、読む・書くより前に `INVALID_ARGUMENT`（`detail.reason: "OUTSIDE_LOCATIONS"`）で断ります。
+- **相対パス**（例: `contracts/draft.pdf`）は、入力の置き場所と出力先のそれぞれを基準に探します。1 か所で見つかればそのファイルを使います。2 か所以上で見つかったときは `detail.reason: "AMBIGUOUS_PATH"` で断り、絶対パスの候補を `detail.candidates` に返します。どこにも無ければ `DOC_NOT_FOUND`（`detail.reason: "NOT_FOUND_IN_LOCATIONS"`）を返します。
+
+書く場所（`outputFile`、`split_pdf` は `outputFolder`）:
+
+- 出力先からの相対パスで指定します（例: `report.pdf`、`2026/report.pdf`）。まだ無いサブフォルダーは作ります。`outputFile` は `.pdf` で終わる名前にしてください。絶対パスと `..` は断ります（`detail.reason: "INVALID_OUTPUT_NAME"`）。出力先の中のシンボリックリンクをたどると外に出る場合も断ります（`OUTSIDE_OUTPUT_DIR`）。
+- 既にあるファイルは、`overwrite: true` のときだけ置き換えます。それ以外は `detail.reason: "OUTPUT_EXISTS"` で断り、何も書きません。`split_pdf` は、部品のどれか 1 つでも既にあれば、どの部品も書きません。
+- `outputFile` を省くと、PDF を base64 で返します（作成の 3 ツールは、フォルダーを 1 つも設定しなくても使えます）。
+
+断ったときの `detail` には、引数の名前（`argument`）、渡されたパス（`path`）、入力の置き場所（`inputDirs`）、出力先（`outputDir`）が入ります。
 
 設定のしかたは 2 つです。
 
-- サーバーの `env` に `PDF_WRITER_ALLOWED_DIRS` を書く。絶対パスのフォルダーを `:`（Windows は `;`）で区切ります（上の例）
-- 設定ファイル `~/.config/pdf-agent-stack/config.json`（`$XDG_CONFIG_HOME/pdf-agent-stack/config.json`。`PDF_AGENT_STACK_CONFIG` で別の場所を指せます）に `allowedDirs` を書く。**plugin として入れたときはこちらを使ってください**。plugin のホストは、サーバーに環境変数を渡しません。両方あれば環境変数が優先します。ファイルは呼び出しのたびに読むので、直したら再起動は要りません
+- サーバーの `env` に `PDF_INPUT_DIRS`（絶対パスのフォルダーを `:` で区切る。Windows は `;`）と `PDF_OUTPUT_DIR`（絶対パスのフォルダーを 1 つ）を書く（上の例）
+- 設定ファイル `~/.config/pdf-agent-stack/config.json`（`$XDG_CONFIG_HOME/pdf-agent-stack/config.json`。`PDF_AGENT_STACK_CONFIG` で別の場所を指せます）に `inputDirs` と `outputDir` を書く。**plugin として入れたときはこちらを使ってください**。plugin のホストは、サーバーに環境変数を渡しません。両方あれば環境変数が優先します。ファイルは呼び出しのたびに読むので、直したら再起動は要りません
 
 ```json
-{ "allowedDirs": ["/Users/me/Documents/pdf-work", "/Users/me/Library/Fonts"] }
+{
+  "inputDirs": ["/Users/me/Documents/pdf-in", "/Users/me/Library/Fonts"],
+  "outputDir": "/Users/me/Documents/pdf-out"
+}
 ```
 
-- **設定が無いとき:** サーバーは起動しますが、標準エラーに目立つ告知を出し、`instructions` の先頭に `IMPORTANT — NOT CONFIGURED` を置き、パスを伴う呼び出しをすべて断ります（`detail.reason: "ALLOWED_DIRS_NOT_SET"`）。作成の 3 ツールを `outputPath` なしで呼べば、PDF を base64 で返します
-- 相対パス・存在しないパス・フォルダーでない項目は、何も許可しません。使える項目が 1 つも無ければ、どのパスも断ります（`detail.reason: "OUTSIDE_ALLOWED_DIRS"`、`allowedDirs: []`）
-- `fontPath` で渡すフォントも、許可したフォルダーの中に置いてください。`PDF_WRITER_FONT` は確かめません（モデルではなく、サーバーを起動する人が書く値です）
+- **設定が無いとき:** サーバーは起動しますが、標準エラーに目立つ告知を出し、`instructions` の先頭に `IMPORTANT — NOT CONFIGURED` を置き、パスをすべて断ります（`detail.reason: "LOCATIONS_NOT_SET"`。出力先が無いときの `outputFile` は `OUTPUT_DIR_NOT_SET`）
+- **0.34.0 の `allowedDirs`・`PDF_WRITER_ALLOWED_DIRS` は読みません。** 読むフォルダーは `inputDirs` に、書くフォルダーは `outputDir` に移してください。古い設定が残っている間は、起動時に標準エラーへ警告を出します
+- 相対パス・存在しないパス・フォルダーでない項目は使わず、標準エラーにその項目を書きます
+- `fontPath` で渡すフォントも、読めるフォルダーの中に置いてください。`PDF_WRITER_FONT` は確かめません（モデルではなく、サーバーを起動する人が書く値です）
 - 対象外: 確かめてから読み書きするまでの間にシンボリックリンクを差し替えること（同じマシンでプロセスを動かせる相手）と、HTTP に公開したときの認証（このサーバーは stdio だけを持ちます）
 
-理由: ツールを呼ぶのは LLM で、LLM が読んだ文書の中の指示が引数を左右しえます。0.33.1 までは、`attach_file` がプロセスの読めるファイル（SSH の鍵・`.env` など）を何でも PDF に埋め込め、`outputPath` がプロセスの書けるファイルを何でも上書きできました。
+理由: ツールを呼ぶのは LLM で、LLM が読んだ文書の中の指示が引数を左右しえます。0.33.1 までは、`attach_file` がプロセスの読めるファイル（SSH の鍵・`.env` など）を何でも PDF に埋め込め、`outputPath` がプロセスの書けるファイルを何でも上書きできました。0.34.0 では両方を 1 組の許可フォルダーに限りました。0.35.0 では、読むフォルダーと書く 1 つのフォルダーを分けたので、読むだけのつもりのフォルダーには書けません。
 
 ## フォント
 
@@ -250,8 +271,8 @@ veraPDF 1.30.0 で実測: `pdfa-4` **109/109 COMPLIANT**。CSV を添付した�
 
 ```jsonc
 {
-  "path": "/abs/out.pdf",     // outputPath 指定時
-  "base64": "JVBERi0xLj...",  // returnBase64 指定時、または outputPath 省略時
+  "path": "/abs/out.pdf",     // outputFile 指定時（出力先の中の絶対パス）
+  "base64": "JVBERi0xLj...",  // returnBase64 指定時、または outputFile 省略時
   "pageCount": 3,
   "bytes": 91788,
   "font": "NotoSansJP-Regular.otf",

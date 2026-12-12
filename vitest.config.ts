@@ -4,6 +4,6 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',
-    setupFiles: ['tests/helpers/allowed-dirs-setup.ts'],
+    setupFiles: ['tests/helpers/locations-setup.ts'],
   },
 });

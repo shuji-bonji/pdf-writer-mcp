@@ -2,6 +2,100 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.35.0] - 2026-12-12
+
+Proposed version: 0.35.0 (the maintainer decides). **Breaking: the single `allowedDirs` setting
+of 0.34.0 is replaced by folders set by purpose, and `outputPath` / `outputDir` are replaced by
+names relative to the output folder.** See *Migration* below first. New capability `locations`
+(`SPEC-WRITER-LOCATIONS-001`–`006`); capability `allowed-dirs` removed; changed
+`SPEC-WRITER-COMMON-ERRORS-006`. OpenSpec change `locations`.
+
+The folders are shared by pdf-reader-mcp 0.35.0, pdf-verify-mcp 0.36.0 and pdf-writer-mcp
+0.35.0:
+
+- **Input folders** (`PDF_INPUT_DIRS` / `inputDirs`): read only. Input PDFs, attachments, fonts.
+- **Output folder** (`PDF_OUTPUT_DIR` / `outputDir`): the one folder this server writes to. All
+  three servers can read it.
+
+### Migration (do this before upgrading)
+
+1. Split the folders you listed in `PDF_WRITER_ALLOWED_DIRS` / `allowedDirs` by purpose: the
+   folders you read from (input PDFs, attachments, fonts) and the one folder you write to.
+2. Either set them in the server's `env`:
+
+   ```json
+   "env": {
+     "PDF_INPUT_DIRS": "/absolute/path/to/pdf-in:/absolute/path/to/fonts",
+     "PDF_OUTPUT_DIR": "/absolute/path/to/pdf-out"
+   }
+   ```
+
+   (separate input folders with `:`, or `;` on Windows), **or**, if you installed the server as a
+   plugin, write them to `~/.config/pdf-agent-stack/config.json`, which pdf-reader-mcp and
+   pdf-verify-mcp read too:
+
+   ```json
+   {
+     "inputDirs": ["/absolute/path/to/pdf-in", "/absolute/path/to/fonts"],
+     "outputDir": "/absolute/path/to/pdf-out"
+   }
+   ```
+
+   Then delete `PDF_WRITER_ALLOWED_DIRS` / `allowedDirs`. They are **not** reinterpreted; while
+   they are still set, the server prints a warning on stderr.
+3. Update calls and prompts that pass output paths:
+   - `outputPath: "/abs/pdf-out/report.pdf"` → `outputFile: "report.pdf"` (relative to the output
+     folder; subfolders such as `"2026/report.pdf"` are created). Add `overwrite: true` when the
+     file may already exist.
+   - `split_pdf` `outputDir: "/abs/pdf-out/parts"` → `outputFolder: "parts"`.
+   - Input paths keep working when they are absolute paths inside the folders; they may now also
+     be relative to them (`inputPath: "contracts/draft.pdf"`).
+4. Restart the client. The server's stderr names the folders; without them it prints a banner
+   and `initialize` returns instructions that start with `IMPORTANT — NOT CONFIGURED`.
+
+0.34.0 will be marked deprecated on npm after this version is published, pointing to 0.35.0.
+
+### Security
+
+- **A folder allowed for reading could also be written.** 0.34.0 used one list of allowed
+  folders for both, so a folder that held only inputs (or fonts) could be overwritten through
+  `outputPath`. Now the server writes only inside the output folder.
+- **An existing file was replaced without asking.** `outputPath` overwrote whatever was there.
+  Now an existing file is replaced only with `overwrite: true`; otherwise the call is refused with
+  `detail.reason: "OUTPUT_EXISTS"` and nothing is written. `split_pdf` checks every part before
+  writing any.
+- **`split_pdf` `prefix` could leave the allowed folder.** In 0.34.0 the output folder was
+  checked but `prefix` was joined to it unchecked, so `prefix: "../x"` wrote outside. `prefix`
+  now refuses folder separators.
+
+### Added
+
+- `PDF_INPUT_DIRS` / `inputDirs` and `PDF_OUTPUT_DIR` / `outputDir` (environment variable wins;
+  the config file is read on every call). Relative, missing and non-folder entries are ignored
+  and named on stderr.
+- `outputFile` and `overwrite` on every tool that writes one PDF; `outputFolder` and `overwrite`
+  on `split_pdf`.
+- Read paths (`inputPath`, each of `inputPaths`, `attachmentPath`, `fontPath`) may be relative.
+  They are looked up in each input folder and in the output folder: one match is used; several
+  are refused with `detail.reason: "AMBIGUOUS_PATH"` and `detail.candidates`; none is
+  `DOC_NOT_FOUND` with `detail.reason: "NOT_FOUND_IN_LOCATIONS"`.
+- Refusals carry `detail.reason` (`OUTSIDE_LOCATIONS`, `LOCATIONS_NOT_SET`, `OUTPUT_DIR_NOT_SET`,
+  `INVALID_OUTPUT_NAME`, `OUTSIDE_OUTPUT_DIR`, `OUTPUT_EXISTS`, `AMBIGUOUS_PATH`,
+  `NOT_FOUND_IN_LOCATIONS`), `detail.argument`, `detail.path` as given, `detail.inputDirs` and
+  `detail.outputDir`.
+
+### Removed
+
+- `outputPath` (all tools) and `split_pdf` `outputDir` from `tools/list`. Passing them is an
+  argument error.
+- `PDF_WRITER_ALLOWED_DIRS` and `allowedDirs`, and the `detail.reason` values
+  `OUTSIDE_ALLOWED_DIRS` / `ALLOWED_DIRS_NOT_SET`.
+
+### Changed
+
+- The `instructions` returned by `initialize` describe the two folders and `outputFile`.
+- `split_pdf` `prefix` must not contain `/` or `\`.
+
 ## [0.34.0] - 2026-12-12
 
 Proposed version: 0.34.0. **Breaking: the folders this server may read and write must now be set.**

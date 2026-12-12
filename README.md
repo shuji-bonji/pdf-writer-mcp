@@ -13,7 +13,7 @@ Part of the PDF family alongside [pdf-reader-mcp](https://github.com/shuji-bonji
 ## Tools
 
 > [!IMPORTANT]
-> **All file paths must be absolute** (since v0.7.0). Relative paths and paths containing `..` are rejected — a relative path would resolve against the MCP host's working directory, which is not the directory you think it is. This applies to `inputPath`, `inputPaths`, `outputPath`, `outputDir`, `fontPath` and `attachmentPath`. Input PDFs larger than 100 MB are also rejected.
+> **Files are read and written only in the folders set when the server starts** (since 0.35.0; see [Folders](#folders-required-since-0350)). Input paths (`inputPath`, `inputPaths`, `attachmentPath`, `fontPath`) may be relative to those folders. Output goes to `outputFile` (and `outputFolder` for `split_pdf`), a name relative to the output folder; `outputPath` and `outputDir` were removed in 0.35.0. Paths containing `..` are rejected. Input PDFs larger than 100 MB are also rejected.
 
 ### Creation
 
@@ -23,7 +23,7 @@ Part of the PDF family alongside [pdf-reader-mcp](https://github.com/shuji-bonji
 | `create_markdown_pdf` | Markdown — headings, paragraphs, bullet/ordered lists, code blocks, quotes, rules, tables |
 | `create_table_pdf` | Ruled tables — automatic column widths, cell wrapping, headers repeated across page breaks |
 
-Shared options: `outputPath`, `returnBase64`, `fontPath`, `fontSize`, `pageSize` (A4/A3/A5/LETTER/LEGAL), `margin`, `title`, `drawTitle`, `author`, `onMissingGlyph`, `tagged`, `lang`, `pdfVersion`.
+Shared options: `outputFile`, `overwrite`, `returnBase64`, `fontPath`, `fontSize`, `pageSize` (A4/A3/A5/LETTER/LEGAL), `margin`, `title`, `drawTitle`, `author`, `onMissingGlyph`, `tagged`, `lang`, `pdfVersion`.
 
 ### PDF 2.0 output (v0.16.0)
 
@@ -135,7 +135,7 @@ Page specs use `"1,3-5,8-"` (1-based; `-3` means up to page 3, `8-` means page 8
 | `ensure_pdfa` | Put an existing PDF into the **PDF/A-3b / PDF/A-4 / PDF/A-4f** container (`flavour`) → [The archival container](#the-archival-container-ensure_pdfa) |
 | `add_watermark` | Overlay a diagonal watermark ("社外秘" / "DRAFT"). Behind the body content by default; artifact on tagged PDFs |
 
-Shared options: `outputPath`, `returnBase64`, `allowBreakingSignatures`.
+Shared options: `outputFile`, `overwrite`, `returnBase64`, `allowBreakingSignatures`.
 
 > [!IMPORTANT]
 > **Editing signed PDFs**: an ordinary save rewrites the whole file, so editing normally invalidates existing signatures. PDFs containing `/ByteRange` are rejected by default.
@@ -191,7 +191,8 @@ Measured with veraPDF 1.30.0: `pdfa-4` **109/109 COMPLIANT**, and the same docum
       "command": "npx",
       "args": ["-y", "@shuji-bonji/pdf-writer-mcp@latest"],
       "env": {
-        "PDF_WRITER_ALLOWED_DIRS": "/absolute/path/to/pdf-work:/absolute/path/to/fonts",
+        "PDF_INPUT_DIRS": "/absolute/path/to/pdf-in:/absolute/path/to/fonts",
+        "PDF_OUTPUT_DIR": "/absolute/path/to/pdf-out",
         "PDF_WRITER_FONT": "/absolute/path/to/NotoSansJP-Regular.otf"
       }
     }
@@ -204,36 +205,67 @@ Measured with veraPDF 1.30.0: `pdfa-4` **109/109 COMPLIANT**, and the same docum
 > [!TIP]
 > **Use `@latest` (or pin a version).** `npx -y <pkg>` without a version keeps running whatever it cached the first time — `-y` only skips the install prompt, it does not check for updates. A bare specifier will happily run a months-old release. `@latest` makes npx check the registry on each start; pin `@0.5.0` instead if you want reproducibility. To clear a stale cache: `rm -rf ~/.npm/_npx`.
 
-## Allowed folders (required since 0.34.0)
+## Folders (required since 0.35.0)
 
-This server reads and writes files **only inside folders you allow**, and since 0.34.0 the
-setting is **required**. Every path argument — `inputPath`, each of `inputPaths`, `outputPath`,
-`outputDir`, `attachmentPath` and `fontPath` — must be inside one of them after symbolic links are
-resolved; otherwise the call is refused with `INVALID_ARGUMENT` before anything is read, written
-or created, and `detail` names the argument (`argument`), the path as given (`path`) and the
-allowed folders (`allowedDirs`).
+This server reads and writes files **only in the folders you set when starting it**, and the
+setting is **required**. The folders are set by purpose, and the same settings are shared by
+pdf-reader-mcp and pdf-verify-mcp:
+
+- **Input folders** (`PDF_INPUT_DIRS` / `inputDirs`): where input PDFs, attachments and fonts are.
+  The server only reads them. Several can be set.
+- **Output folder** (`PDF_OUTPUT_DIR` / `outputDir`): the one folder the server writes to. It can
+  read it too, so a PDF it just made can be edited again by name.
+
+Reading — `inputPath`, each of `inputPaths`, `attachmentPath` and `fontPath`:
+
+- An **absolute** path must be inside one of the folders above after symbolic links are resolved;
+  otherwise the call is refused with `INVALID_ARGUMENT` (`detail.reason: "OUTSIDE_LOCATIONS"`)
+  before anything is read or written.
+- A **relative** path (for example `contracts/draft.pdf`) is looked up in each input folder and in
+  the output folder. One match is used. Several matches are refused with
+  `detail.reason: "AMBIGUOUS_PATH"` and the absolute candidates in `detail.candidates`. No match
+  returns `DOC_NOT_FOUND` (`detail.reason: "NOT_FOUND_IN_LOCATIONS"`).
+
+Writing — `outputFile` (and `outputFolder` for `split_pdf`):
+
+- A name relative to the output folder, such as `report.pdf` or `2026/report.pdf`. Missing
+  subfolders are created. `outputFile` must end with `.pdf`. Absolute paths and `..` are refused
+  (`detail.reason: "INVALID_OUTPUT_NAME"`), and so is a symbolic link inside the output folder
+  that leads outside it (`OUTSIDE_OUTPUT_DIR`).
+- An existing file is replaced only with `overwrite: true`; otherwise the call is refused with
+  `detail.reason: "OUTPUT_EXISTS"` and nothing is written. `split_pdf` writes no part when any of
+  them already exists.
+- Omit `outputFile` to receive the PDF as base64 (the create tools work with no folder set at all).
+
+A refusal's `detail` names the argument (`argument`), the path as given (`path`), the input
+folders (`inputDirs`) and the output folder (`outputDir`).
 
 Set the folders in one of two ways:
 
-- `PDF_WRITER_ALLOWED_DIRS` in the server's `env`: absolute folders separated by `:`
-  (`;` on Windows), as in the example above.
-- `allowedDirs` in the config file `~/.config/pdf-agent-stack/config.json`
+- `PDF_INPUT_DIRS` (absolute folders separated by `:`, or `;` on Windows) and `PDF_OUTPUT_DIR`
+  (one absolute folder) in the server's `env`, as in the example above.
+- `inputDirs` and `outputDir` in the config file `~/.config/pdf-agent-stack/config.json`
   (`$XDG_CONFIG_HOME/pdf-agent-stack/config.json`; `PDF_AGENT_STACK_CONFIG` points elsewhere).
   **Use this when the server is installed as a plugin**: plugin hosts do not pass environment
   variables to the server. The environment variable wins when both are set; the file is read on
   every call, so editing it needs no restart.
 
 ```json
-{ "allowedDirs": ["/Users/me/Documents/pdf-work", "/Users/me/Library/Fonts"] }
+{
+  "inputDirs": ["/Users/me/Documents/pdf-in", "/Users/me/Library/Fonts"],
+  "outputDir": "/Users/me/Documents/pdf-out"
+}
 ```
 
 - **Not set:** the server still starts, but prints a banner to stderr, puts an
-  `IMPORTANT — NOT CONFIGURED` notice at the top of its `instructions`, and refuses every call that
-  takes a path (`detail.reason: "ALLOWED_DIRS_NOT_SET"`). The create tools called without
-  `outputPath` still return the PDF as base64.
-- A relative, missing or non-folder entry allows nothing; if no entry is usable, every path is
-  refused (`detail.reason: "OUTSIDE_ALLOWED_DIRS"`, `allowedDirs: []`).
-- Fonts passed in `fontPath` must be inside an allowed folder too. `PDF_WRITER_FONT` is not checked:
+  `IMPORTANT — NOT CONFIGURED` notice at the top of its `instructions`, and refuses every path
+  (`detail.reason: "LOCATIONS_NOT_SET"`; `outputFile` without an output folder is
+  `OUTPUT_DIR_NOT_SET`).
+- **`allowedDirs` / `PDF_WRITER_ALLOWED_DIRS` of 0.34.0 are not read.** Move the folders you read
+  from to `inputDirs` and the folder you write to to `outputDir`. While the old setting is still
+  there, the server prints a warning on stderr.
+- A relative, missing or non-folder entry is ignored and named on stderr.
+- Fonts passed in `fontPath` must be in a readable folder too. `PDF_WRITER_FONT` is not checked:
   it is set by whoever starts the server, not by the model.
 - Not covered: swapping a symbolic link between the check and the read or write (an attacker who
   can already run processes on the same machine), and authentication when the server is exposed
@@ -241,7 +273,9 @@ Set the folders in one of two ways:
 
 Why: the tools are called by an LLM, and the documents it reads can steer the arguments. Up to
 0.33.1, `attach_file` could embed any file the process could read (an SSH key, `.env`) into a PDF,
-and `outputPath` could overwrite any file the process could write.
+and `outputPath` could overwrite any file the process could write. 0.34.0 limited both to one set
+of allowed folders; 0.35.0 separates the folders to read from the one folder to write to, so a
+folder you only meant to read from cannot be written.
 
 ## Fonts
 
@@ -269,8 +303,8 @@ Characters absent from the font (e.g. ✔ U+2714, which Noto Sans JP does not in
 
 ```jsonc
 {
-  "path": "/abs/out.pdf",     // when outputPath is given
-  "base64": "JVBERi0xLj...",  // when returnBase64, or outputPath is omitted
+  "path": "/abs/out.pdf",     // when outputFile is given (absolute path inside the output folder)
+  "base64": "JVBERi0xLj...",  // when returnBase64, or outputFile is omitted
   "pageCount": 3,
   "bytes": 91788,
   "font": "NotoSansJP-Regular.otf",
