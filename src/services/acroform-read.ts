@@ -36,6 +36,8 @@ import {
   dictGetRaw,
   type PdfDocumentEditor,
 } from 'normativepdf';
+import { LIMITS } from '../constants.js';
+import { PdfWriterError } from '../errors.js';
 import { textOf } from './cos-read.js';
 
 /** フィールドに設定できる値 */
@@ -456,11 +458,24 @@ async function resolveMaybe(
 }
 
 /** 「見つからないフィールド名」を、実在する名前つきで伝える */
-export function unknownFieldError(name: string, form: AcroForm): Error {
+export function unknownFieldError(name: string, form: AcroForm): PdfWriterError {
   const available = form.fields.map((f) => `${f.name} (${f.kind})`).join(', ');
-  return new Error(
+  // 🔴 素の Error で投げない。0.35.1 までは INTERNAL_ERROR（retryable: false）になり、文は使える
+  //    名前を挙げているのに、code で分岐する受け側は再試行をやめた（#51。SPEC-WRITER-COMMON-ERRORS-008）
+  return new PdfWriterError(
     available.length > 0
       ? `Form field "${name}" not found. Available fields: ${available}`
       : `Form field "${name}" not found — this PDF has no AcroForm fields.`,
+    'INVALID_ARGUMENT',
+    {
+      detail: {
+        reason: 'UNKNOWN_FIELD',
+        field: name,
+        availableFields: form.fields
+          .slice(0, LIMITS.ERROR_DETAIL_MAX_ITEMS)
+          .map((f) => ({ name: f.name, kind: f.kind })),
+        count: form.fields.length,
+      },
+    },
   );
 }

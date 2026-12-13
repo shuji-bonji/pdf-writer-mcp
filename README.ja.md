@@ -303,7 +303,28 @@ veraPDF 1.30.0 で実測: `pdfa-4` **109/109 COMPLIANT**。CSV を添付した�
 
 コード一覧: `INVALID_ARGUMENT` / `DOC_NOT_FOUND` / `FONT_NOT_FOUND` / `INVALID_PDF` / `ENCRYPTED_PDF` / `UNSUPPORTED_PDF_FEATURE`（XFA）/ `FILE_TOO_LARGE` / `INTERNAL_ERROR`、および writer 固有ガードの `SIGNED_PDF`（`allowBreakingSignatures`）/ `TAGGED_PDF`（`allowBreakingTags`）/ `FONT_REQUIRED`（`fontPath`）/ `MISSING_GLYPH`（`onMissingGlyph`）。
 
-v0.23.3 から、どのエラーも `retryable` を持ちます。値は code ごとに 1 つです（PDF family の規約 pdf-agent-stack `docs/specs/06` §2.3）。`INVALID_ARGUMENT`・`FONT_REQUIRED`・`FONT_NOT_FOUND`・`MISSING_GLYPH`・`SIGNED_PDF`・`TAGGED_PDF` は `true`（引数やフラグを変えれば同じ編集が通る）、ほかは `false` です。`error`・`hint`・`next_actions[].reason` は英語で、`next_actions[].action` と `example` の値は変えません。
+v0.23.3 から、どのエラーも `retryable` を持ちます。値は code ごとに 1 つです（PDF family の規約 pdf-agent-stack `docs/specs/06` §2.3）。`INVALID_ARGUMENT`・`FONT_REQUIRED`・`FONT_NOT_FOUND`・`MISSING_GLYPH`・`SIGNED_PDF`・`TAGGED_PDF` と、v0.36.0 からは `FILE_TOO_LARGE` が `true`（引数・フラグ・サーバーの設定を変えれば同じ編集が通る）、ほかは `false` です。`error`・`hint`・`next_actions[].reason` は英語で、`next_actions[].action` と `example` の値は変えません。
+
+### 入力の大きさの上限（v0.36.0）
+
+200 MiB を超える入力の PDF は、中身を読む前に `FILE_TOO_LARGE` で断ります。上限を変えるには、サーバーを起動する設定で環境変数 `PDF_WRITER_MAX_FILE_SIZE_MB`（単位は MiB）を設定します。`merge_pdfs` は、入力の大きさの合計にも同じ上限を当てます。応答は、大きさと上限をバイト数で返し、上限の変え方を案内します。
+
+```json
+{
+  "error": "The file is 209,716,037 bytes (200 MiB), over this server's limit of 209,715,200 bytes (200 MiB).",
+  "code": "FILE_TOO_LARGE",
+  "retryable": true,
+  "hint": "…set the environment variable PDF_WRITER_MAX_FILE_SIZE_MB (in MiB) to 201 or more…",
+  "next_actions": [{ "action": "raise_size_limit", "reason": "…", "example": { "env": { "PDF_WRITER_MAX_FILE_SIZE_MB": "201" } } }],
+  "detail": { "sizeBytes": 209716037, "limitBytes": 209715200, "envVar": "PDF_WRITER_MAX_FILE_SIZE_MB" }
+}
+```
+
+`merge_pdfs` が合計で断るときは、`detail` に `reason: "TOTAL_INPUT_SIZE"` と `argument: "inputPaths"` が加わり、`sizeBytes` は合計です。編集は入力の全体をメモリーに持ちます。199 MiB の検体で最大の常駐メモリーは 512〜530 MiB、2 つを結合すると 925 MiB でした（0.35.1 の上限の定数だけを書き替えて測定。署名のある文書・タグ付き PDF・`returnBase64` は測っていません）。0.35.x までは、上限は 1 ファイルごとに 100 MiB の固定で、`retryable` は `false`、`merge_pdfs` は合計に上限を当てていませんでした。`attach_file` の添付の上限（100 MiB）は変わりません。
+
+### フォームの引数が文書と合わないとき（v0.36.0）
+
+`fill_form` と `tag_form_fields` は、フィールドの名前・値・選択肢がフォームと合わないとき、`INVALID_ARGUMENT`（`retryable: true`）を返し、ファイルを書きません。`detail.reason` は `UNKNOWN_FIELD`・`VALUE_TYPE_MISMATCH`・`UNKNOWN_OPTION`・`FIELD_NOT_FILLABLE`（署名フィールドや押しボタン）のどれかで、`detail.field` は渡された名前です。`UNKNOWN_FIELD` は文書のフィールドを `detail.availableFields`（`{ name, kind }`）に、`UNKNOWN_OPTION` はそのフィールドの選択肢を `detail.availableOptions` に入れます。どちらも最初の 1,000 件までで、全体の数は `detail.count` にあります。0.35.1 までは、この 5 つの場合に `INTERNAL_ERROR`（`retryable: false`）を返していました。
 
 ## 決定論的出力（v0.7.0）
 

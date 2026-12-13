@@ -2,6 +2,60 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.36.0] - proposed
+
+Version decided by the maintainer: 0.36.0 (`package.json` still says 0.35.1). Error responses and
+the input size limit. Added `SPEC-WRITER-COMMON-ERRORS-008`, `-009` and `-010`; changed `-002`.
+OpenSpec changes `form-argument-errors` (#51) and `file-size-limit-from-env`
+(pdf-agent-stack#67).
+
+### Changed
+
+- **The input size limit is 200 MiB by default and can be changed** with the environment
+  variable `PDF_WRITER_MAX_FILE_SIZE_MB` (in MiB). Through 0.35.x it was a fixed 100 MiB.
+  - What a caller may notice: a PDF between 100 and 200 MiB is now edited instead of refused.
+    An edit holds the whole input in memory — a 199 MiB specimen took 512–530 MiB of resident
+    memory. To keep the earlier limit, set `PDF_WRITER_MAX_FILE_SIZE_MB=100`.
+  - A value that is not a positive number (`abc`, `0`, `-5`, empty) is read as the default.
+- **`merge_pdfs` applies the limit to the total size of its inputs** and refuses before reading
+  any of them. Before, the limit was per file, so up to 50 files of 100 MiB each were accepted;
+  merging two 199 MiB specimens took 925 MiB.
+  - What a caller may notice: a merge whose inputs total more than 200 MiB is now refused
+    (`detail.reason: "TOTAL_INPUT_SIZE"`, `detail.argument: "inputPaths"`, `detail.sizeBytes` is
+    the total). Raise `PDF_WRITER_MAX_FILE_SIZE_MB` to merge them.
+- **`FILE_TOO_LARGE` has the family's shape** (pdf-agent-stack `docs/specs/06` §2.3):
+  - `retryable` is `true` (was `false`).
+  - `error` gives the size and the limit in bytes with the rounded MiB figure in parentheses.
+    Before: `"…/over-100.pdf" is too large (100MB, max 100MB)` — for a file 400 bytes over the
+    limit both figures rounded to the same number.
+  - `hint`, `next_actions` (`raise_size_limit` with a value that lets the input through) and
+    `detail` (`sizeBytes`, `limitBytes`, `envVar`) are new.
+- **Form arguments that do not match the document return `INVALID_ARGUMENT`** (`retryable:
+  true`) instead of `INTERNAL_ERROR` (#51): a field name that is not in the form (`fill_form`
+  `fields`, `tag_form_fields` `labels`), a value of the wrong type, an option the field does not
+  have, and a field that cannot be filled (signature, push button).
+  - `detail.reason` is `UNKNOWN_FIELD`, `VALUE_TYPE_MISMATCH`, `UNKNOWN_OPTION` or
+    `FIELD_NOT_FILLABLE`; `detail.field` is the name that was passed. `UNKNOWN_FIELD` carries
+    `detail.availableFields` (`{ name, kind }`), `UNKNOWN_OPTION` carries
+    `detail.availableOptions`; at most the first 1,000, with the full number in `detail.count`.
+  - The `error` sentences are unchanged.
+  - Why it went unnoticed: the sentence already named the available fields, and the tests read
+    the sentence, not `code`. All five cases returned `INTERNAL_ERROR` on 0.35.1 (called over
+    stdio on the published package, except the `tag_form_fields` case, which was read from the
+    code).
+
+### Fixed
+
+- **The size of an input is compared before its content is read.** Through 0.35.1 the whole file
+  was read into memory and then compared, so a file over the limit was loaded before it was
+  refused.
+
+### Not verified
+
+- Memory use for signed documents (`preserveSignatures`), Tagged PDF, `returnBase64`,
+  `add_annotation`, `attach_file`, `split_pdf` and documents with many pages.
+- The tests were run without `TEST_FONT_PATH` in the environment the change was made in.
+
 ## [0.35.1] - 2026-12-12
 
 Proposed version: 0.35.1 (the maintainer decides). Clearer refusals; nothing new is refused and

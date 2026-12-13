@@ -35,7 +35,7 @@
  *   回復した文書に書けるのは増分更新（元のバイト列を残す）だけである
  */
 
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import {
   dictGet,
@@ -45,7 +45,7 @@ import {
   readXrefSectionAt,
   type XrefEntry,
 } from 'normativepdf';
-import { LIMITS } from '../constants.js';
+import { MAX_FILE_SIZE_ENV, MIB, maxInputPdfBytes } from '../constants.js';
 import { NEXT_ACTIONS, PdfWriterError } from '../errors.js';
 import type { CommonEditOptions } from '../types/index.js';
 import { logger } from '../utils/logger.js';
@@ -207,6 +207,71 @@ function encryptedError(absPath: string, keyDerived: boolean, cause?: string): P
   );
 }
 
+/** ファイルの大きさ。調べられないとき（無い・読めない）は null（開く処理が理由を返す）。 */
+export async function fileSize(absPath: string): Promise<number | null> {
+  try {
+    return (await stat(absPath)).size;
+  } catch {
+    return null;
+  }
+}
+
+/** 大きさをバイト数（3 桁ごとのコンマ）で書き、MiB の概数（小数 1 桁）を括弧に入れて添える。 */
+function formatSize(bytes: number): string {
+  return `${bytes.toLocaleString('en-US')} bytes (${Number((bytes / MIB).toFixed(1))} MiB)`;
+}
+
+/**
+ * 入力の PDF が大きさの上限を超えたときの例外（SPEC-WRITER-COMMON-ERRORS-009・010。
+ * pdf-agent-stack#67）。
+ *
+ * 🔴 文に MiB の概数だけを書かない。0.35.1 は `100MB, max 100MB` と書いた（上限を 400 バイト
+ *    超えたファイル）。
+ * 🔴 `example.env` の値は、大きさを MiB に直して切り上げた整数。判定は「上限より大きい」なので、
+ *    大きさがちょうど整数の MiB のときもその値で通る。
+ *
+ * @param params.totalOf `merge_pdfs` の入力の合計で断るときの、入力の数（010）
+ */
+export function fileTooLargeError(params: {
+  sizeBytes: number;
+  limitBytes: number;
+  totalOf?: number;
+}): PdfWriterError {
+  const { sizeBytes, limitBytes, totalOf } = params;
+  const enough = Math.ceil(sizeBytes / MIB);
+  const subject = totalOf === undefined ? 'The file is' : `The ${totalOf} input files total`;
+  return new PdfWriterError(
+    `${subject} ${formatSize(sizeBytes)}, over this server's limit of ${formatSize(limitBytes)}.`,
+    'FILE_TOO_LARGE',
+    {
+      hint:
+        "The limit is this server's own setting, not a limit of the PDF format (ISO 32000-2 " +
+        `Annex C). To edit ${totalOf === undefined ? 'this file' : 'these files together'}, set ` +
+        `the environment variable ${MAX_FILE_SIZE_ENV} (in MiB) to ${enough} or more in the ` +
+        'configuration that starts this server, then start the server again. An edit holds the ' +
+        'whole input in memory, so memory use grows with the input (about twice its size' +
+        `${totalOf === undefined ? '' : '; for merge_pdfs, twice the total of the inputs'}).`,
+      next_actions: [
+        {
+          action: 'raise_size_limit',
+          reason:
+            `Set ${MAX_FILE_SIZE_ENV} (in MiB) to at least the value in example.env where the ` +
+            'server is started, restart the server, then call the same tool again.',
+          example: { env: { [MAX_FILE_SIZE_ENV]: String(enough) } },
+        },
+      ],
+      detail: {
+        ...(totalOf === undefined
+          ? {}
+          : { reason: 'TOTAL_INPUT_SIZE' as const, argument: 'inputPaths' }),
+        sizeBytes,
+        limitBytes,
+        envVar: MAX_FILE_SIZE_ENV,
+      },
+    },
+  );
+}
+
 /**
  * 編集のために PDF を開く。署名ガード・サイズ上限・暗号化ガードを通し、
  * 鎖が切れていれば回復読みをしてから返す。
@@ -216,6 +281,12 @@ export async function openForEdit(
   opts: CommonEditOptions & { preserveSignatures?: boolean },
 ): Promise<OpenedForEdit> {
   const absPath = resolve(filePath);
+  // 🔴 大きさは、中身を読む前に比べる（SPEC-WRITER-COMMON-ERRORS-009）。0.35.x までは全体を
+  //    読んでから比べていて、上限を超えるファイルも断る前にメモリーに載っていた
+  const size = await fileSize(absPath);
+  const limit = maxInputPdfBytes();
+  if (size !== null && size > limit)
+    throw fileTooLargeError({ sizeBytes: size, limitBytes: limit });
   let bytes: Uint8Array;
   try {
     bytes = await readFile(absPath);
@@ -224,13 +295,9 @@ export async function openForEdit(
       next_actions: [NEXT_ACTIONS.checkFilePath(absPath)],
     });
   }
-
-  if (bytes.byteLength > LIMITS.INPUT_PDF_MAX_BYTES) {
-    throw new PdfWriterError(
-      `"${absPath}" is too large (${Math.round(bytes.byteLength / 1024 / 1024)}MB, ` +
-        `max ${LIMITS.INPUT_PDF_MAX_BYTES / 1024 / 1024}MB)`,
-      'FILE_TOO_LARGE',
-    );
+  // stat と読みのあいだにファイルが大きくなった場合の保険
+  if (bytes.byteLength > limit) {
+    throw fileTooLargeError({ sizeBytes: bytes.byteLength, limitBytes: limit });
   }
 
   // 🔴 SPEC-WRITER-COMMON-ERRORS-004（#10・F-21）: 暗号化を署名より先に確かめる。

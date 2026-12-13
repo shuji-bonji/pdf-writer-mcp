@@ -78,7 +78,30 @@ export type FileSystemReason =
 /** `detail` に置く項目 */
 export interface ErrorDetail {
   /** ファイルシステムのエラーの理由。`PARENT_TREE` は、構造の親ツリーが条文に合わないこと（SPEC-WRITER-STRUCT-PARENT-TREE-003） */
-  reason?: FileSystemReason | 'PARENT_TREE' | 'NAME_TREE' | LocationReason;
+  reason?:
+    | FileSystemReason
+    | 'PARENT_TREE'
+    | 'NAME_TREE'
+    | LocationReason
+    // フォームの引数の誤り（SPEC-WRITER-COMMON-ERRORS-008）
+    | 'UNKNOWN_FIELD'
+    | 'VALUE_TYPE_MISMATCH'
+    | 'UNKNOWN_OPTION'
+    | 'FIELD_NOT_FILLABLE'
+    // merge_pdfs の入力の合計が上限を超えた（SPEC-WRITER-COMMON-ERRORS-010）
+    | 'TOTAL_INPUT_SIZE';
+  /** フォームの引数の誤り: 引数で渡されたフィールドの名前（008） */
+  field?: string;
+  /** `UNKNOWN_FIELD`: 文書のフィールド（最初の `LIMITS.ERROR_DETAIL_MAX_ITEMS` 件。全体の数は `count`） */
+  availableFields?: { name: string; kind: string }[];
+  /** `UNKNOWN_OPTION`: そのフィールドの選択肢（最初の `LIMITS.ERROR_DETAIL_MAX_ITEMS` 件。全体の数は `count`） */
+  availableOptions?: string[];
+  /** `FILE_TOO_LARGE`: 入力の大きさ（`TOTAL_INPUT_SIZE` のときは合計）。009・010 */
+  sizeBytes?: number;
+  /** `FILE_TOO_LARGE`: そのときの上限 */
+  limitBytes?: number;
+  /** `FILE_TOO_LARGE`: 上限を変える環境変数の名前 */
+  envVar?: string;
   /** 場所の規則（SPEC-WRITER-LOCATIONS）で断ったパスの引数の名前（配列の要素は `inputPaths/0`） */
   argument?: string;
   /** 場所の規則: 使える入力の置き場所（実際のパス） */
@@ -108,7 +131,10 @@ export interface ErrorDetail {
    * `reason: NAME_TREE`: 添付の名前の木で見つけた種類（normativepdf の `TREE_ANOMALY_KINDS`）
    */
   anomalies?: string[];
-  /** `FONT_REQUIRED`・`MISSING_GLYPH`: 原因の字の数（重複なし。`characters` を切っても全体の数） */
+  /**
+   * `FONT_REQUIRED`・`MISSING_GLYPH`: 原因の字の数（重複なし。`characters` を切っても全体の数）。
+   * `UNKNOWN_FIELD`・`UNKNOWN_OPTION`: フィールド・選択肢の全体の数（008）
+   */
   count?: number;
 }
 
@@ -130,11 +156,12 @@ export const RETRYABLE: Readonly<Record<WriterErrorCode, boolean>> = {
   MISSING_GLYPH: true,
   SIGNED_PDF: true,
   TAGGED_PDF: true,
+  // 上限は環境変数で変えられる（SPEC-WRITER-COMMON-ERRORS-009。0.35.x までは定数で false）
+  FILE_TOO_LARGE: true,
   DOC_NOT_FOUND: false,
   INVALID_PDF: false,
   ENCRYPTED_PDF: false,
   UNSUPPORTED_PDF_FEATURE: false,
-  FILE_TOO_LARGE: false,
   INTERNAL_ERROR: false,
 };
 

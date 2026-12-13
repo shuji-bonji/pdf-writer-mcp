@@ -85,11 +85,11 @@ const ALL_CODES: Record<WriterErrorCode, boolean> = {
   MISSING_GLYPH: true,
   SIGNED_PDF: true,
   TAGGED_PDF: true,
+  FILE_TOO_LARGE: true,
   DOC_NOT_FOUND: false,
   INVALID_PDF: false,
   ENCRYPTED_PDF: false,
   UNSUPPORTED_PDF_FEATURE: false,
-  FILE_TOO_LARGE: false,
   INTERNAL_ERROR: false,
 };
 

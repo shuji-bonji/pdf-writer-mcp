@@ -15,6 +15,8 @@
  */
 
 import { type CosObject, type CosRef, dictGetRaw, type PdfDocumentEditor } from 'normativepdf';
+import { LIMITS } from '../constants.js';
+import { PdfWriterError } from '../errors.js';
 import {
   type AcroField,
   type AcroForm,
@@ -28,9 +30,28 @@ import {
 import { arr, int, name, textString } from './cos.js';
 import { textOf } from './cos-read.js';
 
-function typeError(field: AcroField, expected: string, got: FieldValue): Error {
-  return new Error(
+// 🔴 フォームの引数の誤りを素の Error で投げない（INTERNAL_ERROR になる。#51）。
+//    SPEC-WRITER-COMMON-ERRORS-008: INVALID_ARGUMENT と detail.reason・detail.field
+function typeError(field: AcroField, expected: string, got: FieldValue): PdfWriterError {
+  return new PdfWriterError(
     `Form field "${field.name}" is a ${field.kind} field and expects ${expected}, got ${JSON.stringify(got)}`,
+    'INVALID_ARGUMENT',
+    { detail: { reason: 'VALUE_TYPE_MISMATCH', field: field.name } },
+  );
+}
+
+function unknownOptionError(field: AcroField, wanted: string, options: string[]): PdfWriterError {
+  return new PdfWriterError(
+    `Form field "${field.name}" has no option "${wanted}". Available options: ${options.join(', ')}`,
+    'INVALID_ARGUMENT',
+    {
+      detail: {
+        reason: 'UNKNOWN_OPTION',
+        field: field.name,
+        availableOptions: options.slice(0, LIMITS.ERROR_DETAIL_MAX_ITEMS),
+        count: options.length,
+      },
+    },
   );
 }
 
@@ -90,10 +111,10 @@ export async function applyFieldValue(
       for (const wanted of selection) {
         const index = options.findIndex((o) => o.display === wanted);
         if (index < 0) {
-          throw new Error(
-            `Form field "${field.name}" has no option "${wanted}". Available options: ${options
-              .map((o) => o.display)
-              .join(', ')}`,
+          throw unknownOptionError(
+            field,
+            wanted,
+            options.map((o) => o.display),
           );
         }
         indices.push(index);
@@ -120,20 +141,20 @@ export async function applyFieldValue(
       // options は string[] なので indexOf で同じ（biome の useIndexOf）
       const index = options.indexOf(value);
       if (index < 0) {
-        throw new Error(
-          `Form field "${field.name}" has no option "${value}". Available options: ${options.join(', ')}`,
-        );
+        throw unknownOptionError(field, value, options);
       }
       await setButtonState(editor, field, field.widgets[index]?.onState ?? null);
       return field;
     }
 
     default:
-      throw new Error(
+      throw new PdfWriterError(
         `Form field "${field.name}" is a ${field.kind} field and cannot be filled by fill_form.` +
           (field.kind === 'signature'
             ? ' Digital signing is out of scope for pdf-writer-mcp.'
             : ' Only text, checkbox, dropdown, optionlist and radio fields are fillable.'),
+        'INVALID_ARGUMENT',
+        { detail: { reason: 'FIELD_NOT_FILLABLE', field: field.name } },
       );
   }
 }

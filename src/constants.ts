@@ -42,17 +42,41 @@ export const LIMITS = {
   /** 埋め込みファイルの最大サイズ（バイト）。PDF 全体がメモリに載るため上限を設ける */
   ATTACHMENT_MAX_BYTES: 100 * 1024 * 1024,
   /**
-   * 入力 PDF の最大サイズ（バイト）。pdf-lib は全体をメモリに載せるため、
-   * verify（MAX_FILE_SIZE = 100MB）と同水準の上限を設ける。
+   * 設定が無いときの、入力の PDF の大きさの上限（MiB）。reader・verify と同じ値
+   * （pdf-agent-stack#67。SPEC-WRITER-COMMON-ERRORS-009）。実際の上限は {@link maxInputPdfBytes}。
+   *
+   * 199 MiB の検体で、編集の最大の常駐メモリーは 512〜530 MiB だった（0.35.1 の上限の定数だけを
+   * 書き替えて測定。2026-12-13）。0.35.x までは 100 MiB の定数で、変える手段が無かった。
    */
-  INPUT_PDF_MAX_BYTES: 100 * 1024 * 1024,
+  INPUT_PDF_DEFAULT_MAX_MB: 200,
   /**
    * `FONT_REQUIRED`・`MISSING_GLYPH` の `detail.characters` に入れる字の最大数
    * （SPEC-WRITER-COMMON-ERRORS-007）。日本語の長文を標準フォントに渡すと原因の字は数千になり、
    * 全部を載せるとエラーの本文が数十 KB になる。`detail.count` は常に全体の数。
    */
   ERROR_DETAIL_MAX_CHARACTERS: 1_000,
+  /**
+   * フォームの引数の誤りの `detail.availableFields`・`detail.availableOptions` に入れる数の最大
+   * （SPEC-WRITER-COMMON-ERRORS-008）。`detail.count` は常に全体の数。
+   */
+  ERROR_DETAIL_MAX_ITEMS: 1_000,
 } as const;
+
+/** 1 MiB（1,048,576 バイト）。大きさの上限の単位。 */
+export const MIB = 1024 * 1024;
+
+/** 入力の PDF の大きさの上限を決める環境変数（単位は MiB。SPEC-WRITER-COMMON-ERRORS-009。0.36.0） */
+export const MAX_FILE_SIZE_ENV = 'PDF_WRITER_MAX_FILE_SIZE_MB';
+
+/**
+ * そのときの入力の PDF の大きさの上限（バイト）。呼ぶたびに環境変数を読む。
+ * 設定が無いとき・正の数でない値のときは既定（200 MiB）。
+ */
+export function maxInputPdfBytes(): number {
+  const raw = process.env[MAX_FILE_SIZE_ENV];
+  const mb = raw === undefined || raw.trim() === '' ? Number.NaN : Number(raw);
+  return Math.floor((Number.isFinite(mb) && mb > 0 ? mb : LIMITS.INPUT_PDF_DEFAULT_MAX_MB) * MIB);
+}
 
 /** stamp_page_numbers の配置 */
 export const STAMP_POSITIONS = [

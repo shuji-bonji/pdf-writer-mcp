@@ -25,7 +25,7 @@ import {
   StandardFonts,
 } from 'pdf-lib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PdfWriterError } from '../src/errors.js';
+import { PdfWriterError, toStructuredError } from '../src/errors.js';
 import { tagFormFields } from '../src/services/edit-tag-form.js';
 import { handleCreateTextPdf, handleTagFormFields } from '../src/tools/handlers.js';
 import type { TagFormFieldsResult } from '../src/types/index.js';
@@ -210,6 +210,26 @@ describe('tag_form_fields', () => {
     expect(err).toBeInstanceOf(Error);
     expect((err as Error).message).toMatch(/nosuch/);
     expect((err as Error).message).toMatch(/user\.name/);
+  });
+
+  it('SPEC-WRITER-COMMON-ERRORS-008 tag_form_fields の labels に無いフィールド名を渡したときも同じ', async () => {
+    // 0.35.1 までは素の Error で、本文は INTERNAL_ERROR（retryable: false）だった（#51）
+    const input = join(dir, 't4b.pdf');
+    await makeTaggedFormPdf(input);
+
+    const err = await tagFormFields({
+      inputPath: input,
+      labels: { __probe__: 'x' },
+    }).catch((e) => e);
+    const body = toStructuredError(err);
+    expect(body.code).toBe('INVALID_ARGUMENT');
+    expect(body.retryable).toBe(true);
+    expect(body.detail?.reason).toBe('UNKNOWN_FIELD');
+    expect(body.detail?.field).toBe('__probe__');
+    const names = body.detail?.availableFields?.map((f) => f.name);
+    expect(names).toContain('user.name');
+    expect(body.detail?.count).toBe(body.detail?.availableFields?.length);
+    for (const f of body.detail?.availableFields ?? []) expect(typeof f.kind).toBe('string');
   });
 
   it('フォームの無い文書はエラーにする', async () => {

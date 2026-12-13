@@ -12,10 +12,10 @@
  * `rotate_pages`（§3.11.3）や `add_annotation`（§3.23.3）と同じ欠陥である。
  */
 
-import { basename, extname, join } from 'node:path';
+import { basename, extname, join, resolve } from 'node:path';
 import { PdfDocumentEditor } from 'normativepdf';
 import { documentDate } from '../config.js';
-import { LIMITS } from '../constants.js';
+import { LIMITS, maxInputPdfBytes } from '../constants.js';
 import { invalidArg, PdfWriterError } from '../errors.js';
 import type { CommonEditOptions, EditResult, SplitResult } from '../types/index.js';
 import { logger } from '../utils/logger.js';
@@ -34,7 +34,7 @@ import {
   surveyDocLevel,
   usesOptionalContent,
 } from './doc-level.js';
-import { type OpenedForEdit, openForEdit } from './edit-open.js';
+import { fileSize, fileTooLargeError, type OpenedForEdit, openForEdit } from './edit-open.js';
 import { infoKeys, removeInfoEntriesExcept, setInfoEntries } from './info-dict.js';
 import { droppedLinksWarning, dropUnresolvedNamedLinks } from './named-links.js';
 import { saveRawBytes, touchModDate } from './output-edited.js';
@@ -130,6 +130,21 @@ export async function mergePdfs(
   inputPaths: string[],
   opts: CommonEditOptions & { pdfVersion?: '1.7' | '2.0' },
 ): Promise<EditResult> {
+  // 🔴 入力の合計にも上限を当て、どのファイルの中身も読む前に断る（SPEC-WRITER-COMMON-ERRORS-010）。
+  //    使うメモリーは入力の合計とともに増える（199 MiB を 2 つで約 925 MiB。2026-12-13 測定）。
+  //    0.35.x までは 1 ファイルごとの上限だけで、100 MiB 以下なら 50 個まで通った
+  const limit = maxInputPdfBytes();
+  const sizes = await Promise.all(inputPaths.map((path) => fileSize(resolve(path))));
+  // 1 つが単独で上限を超えるときは、そのファイルについて断る（009 の応答）
+  const single = sizes.find((size) => size !== null && size > limit);
+  if (single !== undefined && single !== null) {
+    throw fileTooLargeError({ sizeBytes: single, limitBytes: limit });
+  }
+  const total = sizes.reduce<number>((sum, size) => sum + (size ?? 0), 0);
+  if (total > limit) {
+    throw fileTooLargeError({ sizeBytes: total, limitBytes: limit, totalOf: inputPaths.length });
+  }
+
   const opened: OpenedForEdit[] = [];
   for (const path of inputPaths) opened.push(await openForEdit(path, opts));
   if (opened.length === 0) throw invalidArg('merge_pdfs needs at least one input');

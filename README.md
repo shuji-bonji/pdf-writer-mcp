@@ -335,7 +335,28 @@ Errors are structured, following the same contract as `pdf-reader-mcp`: a stable
 
 Codes: `INVALID_ARGUMENT`, `DOC_NOT_FOUND`, `FONT_NOT_FOUND`, `INVALID_PDF`, `ENCRYPTED_PDF`, `UNSUPPORTED_PDF_FEATURE` (XFA), `FILE_TOO_LARGE`, `INTERNAL_ERROR`, and the writer guards `SIGNED_PDF` (`allowBreakingSignatures`), `TAGGED_PDF` (`allowBreakingTags`), `FONT_REQUIRED` (`fontPath`), `MISSING_GLYPH` (`onMissingGlyph`).
 
-Since v0.23.3 every error carries `retryable`, fixed per code (PDF family contract, pdf-agent-stack `docs/specs/06` §2.3): `true` for `INVALID_ARGUMENT`, `FONT_REQUIRED`, `FONT_NOT_FOUND`, `MISSING_GLYPH`, `SIGNED_PDF` and `TAGGED_PDF` — changing an argument or a flag can make the same edit succeed — and `false` for the rest. `error`, `hint` and `next_actions[].reason` are English; the values of `next_actions[].action` and `example` do not change.
+Since v0.23.3 every error carries `retryable`, fixed per code (PDF family contract, pdf-agent-stack `docs/specs/06` §2.3): `true` for `INVALID_ARGUMENT`, `FONT_REQUIRED`, `FONT_NOT_FOUND`, `MISSING_GLYPH`, `SIGNED_PDF`, `TAGGED_PDF` and (since v0.36.0) `FILE_TOO_LARGE` — changing an argument, a flag or the server's settings can make the same edit succeed — and `false` for the rest. `error`, `hint` and `next_actions[].reason` are English; the values of `next_actions[].action` and `example` do not change.
+
+### Input size limit (v0.36.0)
+
+An input PDF larger than 200 MiB is refused with `FILE_TOO_LARGE` before its content is read. Set the environment variable `PDF_WRITER_MAX_FILE_SIZE_MB` (in MiB) where the server is started to change the limit. `merge_pdfs` applies the same limit to the total size of its inputs. The response gives the size and the limit in bytes, and how to raise the limit:
+
+```json
+{
+  "error": "The file is 209,716,037 bytes (200 MiB), over this server's limit of 209,715,200 bytes (200 MiB).",
+  "code": "FILE_TOO_LARGE",
+  "retryable": true,
+  "hint": "…set the environment variable PDF_WRITER_MAX_FILE_SIZE_MB (in MiB) to 201 or more…",
+  "next_actions": [{ "action": "raise_size_limit", "reason": "…", "example": { "env": { "PDF_WRITER_MAX_FILE_SIZE_MB": "201" } } }],
+  "detail": { "sizeBytes": 209716037, "limitBytes": 209715200, "envVar": "PDF_WRITER_MAX_FILE_SIZE_MB" }
+}
+```
+
+When `merge_pdfs` refuses the total, `detail` also has `reason: "TOTAL_INPUT_SIZE"` and `argument: "inputPaths"`, and `sizeBytes` is the total. An edit holds the whole input in memory: a 199 MiB specimen took 512–530 MiB of resident memory, and merging two of them 925 MiB (measured on 0.35.1 with only the limit constant changed; signed documents, Tagged PDF and `returnBase64` were not measured). Through 0.35.x the limit was a fixed 100 MiB per file, `retryable` was `false`, and `merge_pdfs` did not limit the total. The attachment limit of `attach_file` (100 MiB) is unchanged.
+
+### Form arguments that do not match the document (v0.36.0)
+
+`fill_form` and `tag_form_fields` return `INVALID_ARGUMENT` (`retryable: true`) when a field name, a value or an option does not match the form, and write no file. `detail.reason` is `UNKNOWN_FIELD`, `VALUE_TYPE_MISMATCH`, `UNKNOWN_OPTION` or `FIELD_NOT_FILLABLE` (a signature or push-button field), and `detail.field` is the name that was passed. `UNKNOWN_FIELD` lists the document's fields in `detail.availableFields` (`{ name, kind }`), `UNKNOWN_OPTION` lists the field's options in `detail.availableOptions`; both hold at most the first 1,000, with the full number in `detail.count`. Through 0.35.1 these five cases returned `INTERNAL_ERROR` (`retryable: false`).
 
 ## Deterministic output (v0.7.0)
 
