@@ -8,7 +8,14 @@
  * ツールは buildServer() の実物を InMemoryTransport 越しに呼び、本文を見る。
  */
 
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
@@ -212,8 +219,11 @@ describe('SPEC-WRITER-COMMON-ERRORS-006 出力先に書けないときは INVALI
     expect(body.code).toBe('INVALID_ARGUMENT');
     expect(body.retryable).toBe(true);
     expect(body.detail?.reason).toBe('NOT_A_DIRECTORY');
-    expect(body.detail?.path).toBe(outputPath);
-    expect(body.error).toContain(outputPath);
+    // 解決した出力のパスは、出力先の実際のパス（SPEC-WRITER-LOCATIONS-001）に outputFile をつないだもの。
+    // macOS の一時フォルダー（/var → /private/var）のように出力先がリンクを通るときは、渡した形と違う
+    const resolved = join(realpathSync(files.aFile), 'out.pdf');
+    expect(body.detail?.path).toBe(resolved);
+    expect(body.error).toContain(resolved);
   });
 
   it.skipIf(isRoot)('SPEC-WRITER-COMMON-ERRORS-006 出力のフォルダーに書く権限が無い', async () => {
@@ -238,7 +248,8 @@ describe('SPEC-WRITER-COMMON-ERRORS-006 出力先に書けないときは INVALI
     expect(body.code).toBe('INVALID_PDF');
     expect(body.error).toMatch(/^Cannot rewrite/);
     expect(body.error).toContain(files.noResources);
-    expect(body.error).toContain(outputPath);
-    expect(body.detail?.outputPath).toBe(outputPath);
+    const resolved = join(realpathSync(dir), 'rewritten.pdf');
+    expect(body.error).toContain(resolved);
+    expect(body.detail?.outputPath).toBe(resolved);
   });
 });
