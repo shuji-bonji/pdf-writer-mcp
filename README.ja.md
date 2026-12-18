@@ -137,6 +137,8 @@ XMP を書き直すツール（`set_metadata`・`ensure_pdfa`）は、渡され�
 
 共通オプション: `outputFile` / `overwrite` / `returnBase64` / `allowBreakingSignatures`。
 
+`attach_file` の添付も PDF/A も、電子帳簿保存法の要件ではありません。電子取引の保存の規則（施行規則 4 条 1 項）が求めるのは、タイムスタンプ、訂正・削除を記録するか防ぐシステム、または正当な理由のない訂正・削除を防ぐ事務処理規程のいずれかです（0.37.x まではこの注記をツールの説明文に書いていましたが、法令を探す検索で `attach_file` が先に出るため、ここに移しました）。
+
 > [!IMPORTANT]
 > **署名済み PDF の編集**: 通常の保存はファイル全体を書き直すため、通常の編集では既存の電子署名は必ず無効化されます。署名辞書（整数の組の配列として読める `/ByteRange`）を持つ PDF は、既定で `SIGNED_PDF` のエラーになります。`detail.byteRanges` には、配列がこのファイルの上で合うかを分けた数が入ります: `found`（読めた数）、`fits`（`/Contents` の `<` と `>` の前後を指している）、`doesNotFit`（ファイルの外や別の位置を指している。署名の後で全体が書き直されたファイル）、`notChecked`（位置を判定しない `/SubFilter`）。ダイジェストは計算しません。署名の検証は pdf-verify-mcp の `verify_signatures` が行います。
 >

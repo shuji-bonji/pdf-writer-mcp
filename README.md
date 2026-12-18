@@ -137,6 +137,8 @@ Page specs use `"1,3-5,8-"` (1-based; `-3` means up to page 3, `8-` means page 8
 
 Shared options: `outputFile`, `overwrite`, `returnBase64`, `allowBreakingSignatures`.
 
+`attach_file` and PDF/A are not requirements of Japan's Electronic Bookkeeping Act (電子帳簿保存法): its rule for electronic transactions (Enforcement Regulation Art. 4(1)) asks for a timestamp, a system that records or prevents corrections, or internal rules against unjustified changes. (Until 0.37.x this note was in the tool description; it moved here so that searches for the Act do not land on `attach_file`.)
+
 > [!IMPORTANT]
 > **Editing signed PDFs**: an ordinary save rewrites the whole file, so editing invalidates existing signatures. A PDF with a signature dictionary (a `/ByteRange` array of integer pairs) is refused by default with `SIGNED_PDF`, and `detail.byteRanges` counts the arrays by whether they fit this file: `found`, `fits` (they point at the `<` and `>` around `/Contents`), `doesNotFit` (they point outside the file or elsewhere — the file was rewritten after signing) and `notChecked` (a `/SubFilter` whose layout is not checked). No digest is computed; checking signatures is pdf-verify-mcp's `verify_signatures`.
 >

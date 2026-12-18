@@ -15,6 +15,28 @@ Added `SPEC-WRITER-OUTPUT-VERSION-008`. OpenSpec change `info-to-xmp-keeps-value
 Added `SPEC-WRITER-WORD-BREAKS-001` and `-002`. OpenSpec change `tagged-line-word-breaks`
 (#50, spec PR #75).
 
+### Changed
+
+- **The server `instructions` now fit in 2,033 characters, with the rules first**
+  (pdf-agent-stack#66). Grok Build 1.0.104 cuts `instructions` at 2,033 characters.
+  The 0.37.1 `instructions` were 4,265 characters, and what came after the cut —
+  PDF/UA-2 standing with PDF/A-4, CSV or JSON attachments needing `pdfa-4f`, no
+  signing, what `ensure_pdfa` does not repair, `outputFile`, branch on `code` — never
+  reached the model. Those rules are now a list near the top; the whole text is 2,020
+  characters, and the rules still end before character 2,033 with the "NOT
+  CONFIGURED" notice in front. The version principle (SPEC-WRITER-OUTPUT-VERSION-007)
+  is still one paragraph.
+- **`ensure_pdfa`'s description is 1,762 characters (was 2,498)** and no longer names
+  `validate_conformance` (pdf-agent-stack#65: a search for `validate_conformance`
+  returned `ensure_pdfa` first). The warning returned on every success still names the
+  check to run. Version history ("v0.24.0", "v0.27.0") was dropped from it.
+- **`attach_file`'s description no longer carries the Electronic Bookkeeping Act note**
+  (pdf-agent-stack#65: it was the only one of 53 tools with that wording, and a search
+  for the Act's articles returned `attach_file`). The note moved to the README.
+- **The five page-copying tools no longer list four other tools in their description.**
+  The warnings that report what was lost already say how to restore each part.
+- `tests/host-limit.test.ts` checks all of this over `initialize` and `tools/list`.
+
 ### Fixed
 
 - **`ensure_tagged` dropped the PDF/A declaration from the XMP** (#47).

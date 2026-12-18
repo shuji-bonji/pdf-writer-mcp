@@ -75,8 +75,7 @@ const base: ToolAnnotations = {
 const PAGE_COPY_NOTE =
   'Pages are copied into a new document, so document-level information (tagged structure, ' +
   'XMP, attachments, AcroForm, bookmarks, etc.) is not carried over. Anything lost is reported ' +
-  'in warnings; follow up on the output with attach_file / ensure_tagged / add_bookmarks / ' +
-  'set_metadata as needed.';
+  'in warnings, together with how to restore it.';
 
 export const tools: ToolDefinition[] = [
   {
@@ -270,31 +269,27 @@ export const tools: ToolDefinition[] = [
     name: 'ensure_pdfa',
     title: 'Ensure PDF/A (archival conformance scaffold)',
     description:
-      'Put an existing PDF onto the PDF/A "vessel" (the PDF/A counterpart of ensure_tagged). ' +
+      'Declare PDF/A on an existing PDF and supply the missing document-level requirements. ' +
       'Choose the flavour: "pdfa-3b" (default) / "pdfa-4" / "pdfa-4f". ' +
-      'Supplies only the missing document-level requirements: the trailer /ID (ISO 32000-1 14.4), ' +
-      'an sRGB OutputIntent (GTS_PDFA1; an ICC profile is generated and embedded), and XMP pdfaid. ' +
-      '**The -4 flavours additionally set the header to PDF 2.0 and delete the Info dictionary** — this is the explicit conversion to PDF 2.0. ' +
-      '"pdfa-3b" is refused on a PDF 2.0 input (PDF/A-3 needs a %PDF-1.n header and versions are never lowered). ' +
-      '(-4 forbids Info unless the catalog has /PieceInfo — stricter than ISO 32000-2 14.3.3). ' +
+      'Supplies the trailer /ID (ISO 32000-1 14.4), an sRGB OutputIntent (GTS_PDFA1; an ICC profile is ' +
+      'generated and embedded), and XMP pdfaid. ' +
+      '**The -4 flavours also set the header to PDF 2.0 and delete the Info dictionary** (the explicit ' +
+      'conversion to PDF 2.0; -4 forbids Info unless the catalog has /PieceInfo). ' +
       '**Content, structure tree and fonts are never touched.** ' +
-      '**Documents with attachments must use "pdfa-4f"** — plain "pdfa-4" requires every attachment to be ' +
-      'PDF/A itself, so bundling CSV or JSON (e.g. an invoice PDF that carries its data) would not conform. ' +
-      '**IMPORTANT**: this is preparation for claiming PDF/A, not a guarantee of conformance. ' +
-      'Violations such as unembedded fonts, encryption, JavaScript or LZW are not repaired. ' +
-      '**Writing pdfaid into XMP is the document claiming "I am PDF/A"** — applied to a non-conforming ' +
-      'document it produces **a PDF that lies about itself** (which is why a warning is always returned). ' +
-      "Always confirm with pdf-verify-mcp's validate_conformance (flavour: the same value) — the verdict is " +
-      'veraPDF\'s, and since ISO 19005 clauses cannot be quoted, the strongest statement is "veraPDF judged it so". ' +
-      'When the document carries machine-readable attachments, apply it **after** attach_file. ' +
-      'For signed PDFs, preserveSignatures: true (approval signatures only; certification signatures are refused). ' +
-      'However, **the -4 flavours combined with preserveSignatures are refused unless the input is already PDF 2.0** ' +
-      '(an incremental update cannot rewrite the file header, and rewriting the header means rewriting the whole file). ' +
-      '**The -4 flavours are refused (INVALID_ARGUMENT, next_actions: flavour "pdfa-3b") when the input declares PDF/UA-1**: ' +
-      'PDF/A-4 needs a PDF 2.0 header and PDF/UA-1 allows only 1.0 to 1.7 (ISO 14289-1 §6.1). ' +
-      'Conversely, **"pdfa-3b" is refused (next_actions: flavour "pdfa-4") when the input declares PDF/UA-2**, which requires ' +
-      'PDF 2.0 (ISO 14289-2 §6.1) while PDF/A-3 requires a PDF 1.x header. PDF/A-4 and PDF/UA-2 can both hold (v0.27.0). ' +
-      'The result reports previousDeclaration — the PDF/A the input already claimed, { part, conformance } or null (it replaced wasDeclared in v0.24.0).',
+      '**Documents with attachments must use "pdfa-4f"**: plain "pdfa-4" requires every attachment to be ' +
+      'PDF/A itself, so a CSV or JSON attachment would not conform. Attach the files first, then call this. ' +
+      '**IMPORTANT**: writing pdfaid is the document claiming "I am PDF/A"; it is not conformance. ' +
+      'Unembedded fonts, encryption, JavaScript or LZW are not repaired, and on a non-conforming document ' +
+      'the result is **a PDF that lies about itself**. A warning saying so is always returned, naming the ' +
+      'check to run; the verdict is veraPDF\'s ("veraPDF judged it so", since ISO 19005 cannot be quoted). ' +
+      'Refused (INVALID_ARGUMENT, with next_actions naming the flavour to use): "pdfa-3b" on a PDF 2.0 input ' +
+      'or one declaring PDF/UA-2 (PDF/A-3 needs a %PDF-1.n header; versions are never lowered); the -4 ' +
+      'flavours on an input declaring PDF/UA-1 (ISO 14289-1 §6.1 allows only 1.0 to 1.7). PDF/A-4 and ' +
+      'PDF/UA-2 can both hold. ' +
+      'For signed PDFs, preserveSignatures: true (approval signatures only; certification signatures are ' +
+      'refused); with the -4 flavours this needs an input that is already PDF 2.0, because an incremental ' +
+      'update cannot rewrite the file header. ' +
+      'The result reports previousDeclaration: the PDF/A the input already claimed, { part, conformance } or null.',
     inputSchema: toPublicSchema(EnsurePdfaSchema),
     annotations: base,
   },
@@ -304,10 +299,7 @@ export const tools: ToolDefinition[] = [
     description:
       'Embed (attach) a file into a PDF. Registers it under /Names /EmbeddedFiles and the catalog /AF, ' +
       'with an AFRelationship. For workflows that bundle "a human-readable invoice PDF + machine-readable ' +
-      'data (CSV/XML)" into one file; PDF/A-3 (ISO 19005-3) and PDF/A-4f permit such attachments. ' +
-      "Neither PDF/A nor attachments is a requirement of Japan's Electronic Bookkeeping Act (電子帳簿保存法): " +
-      'its rule for electronic transactions (Enforcement Regulation Art. 4(1)) asks for a timestamp, ' +
-      'a system that records or prevents corrections, or internal rules against unjustified changes.',
+      'data (CSV/XML)" into one file; PDF/A-3 (ISO 19005-3) and PDF/A-4f permit such attachments.',
     inputSchema: toPublicSchema(AttachFileSchema),
     annotations: base,
   },
