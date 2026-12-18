@@ -2,9 +2,9 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.37.0] - proposed
+## [0.37.0] - 2026-12-18
 
-Version decided by the maintainer: 0.37.0. Signed-file detection reads where `/ByteRange`
+Minor release. Signed-file detection reads where `/ByteRange`
 points. Changed `SPEC-WRITER-COMMON-ERRORS-005`; added `-011` to `-016`. OpenSpec change
 `byte-range-fit` (#45, spec PR #65).
 
@@ -60,10 +60,9 @@ points. Changed `SPEC-WRITER-COMMON-ERRORS-005`; added `-011` to `-016`. OpenSpe
 - `fill_form` and `flatten_form` now keep the `warnings` of the save step instead of replacing
   them with their own.
 
-## [0.36.0] - proposed
+## [0.36.0] - 2026-12-14
 
-Version decided by the maintainer: 0.36.0 (`package.json` still says 0.35.1). Error responses and
-the input size limit. Added `SPEC-WRITER-COMMON-ERRORS-008`, `-009` and `-010`; changed `-002`.
+Minor release. Error responses and the input size limit. Added `SPEC-WRITER-COMMON-ERRORS-008`, `-009` and `-010`; changed `-002`.
 OpenSpec changes `form-argument-errors` (#51) and `file-size-limit-from-env`
 (pdf-agent-stack#67).
 
