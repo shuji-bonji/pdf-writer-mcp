@@ -242,12 +242,18 @@ FONT_REQUIRED 落ちを見逃す（v0.10.0 開発時に実際に起きた）。
 
 ## リリース
 
-1. `CHANGELOG.md` に追記（英語）し stage する
+1. `CHANGELOG.md` の `## [Unreleased]` を `## [X.Y.Z] - YYYY-MM-DD` に書き換え、その上に空の `## [Unreleased]` を残して stage する（英語）
 2. `docs/DESIGN.md` ヘッダのバージョン行を同期する（放置すると family 側文書が旧版数を参照する）
 3. `npm version patch`（または minor / major）。`package.json` と plugin.json を揃え、`.npmrc` の `sign-git-tag=true` で **SSH 署名付き** annotated tag を切る（v0.20.1 と同じ。`npm version` 既定は unsigned）
 4. `git push origin main --tags` → `publish.yml` が Trusted Publisher (OIDC) で公開。npm provenance はこれで付く。GitHub の tag Verified は 3 の SSH 署名
 
-タグと `package.json` の version が一致しないと publish workflow が停止する。tag 署名にはこのマシンの `gpg.format=ssh` と `user.signingkey` が要る。
+タグと `package.json` の version が一致しないと publish workflow が停止する。
+
+`CHANGELOG.md` の書き方: 実装 PR では `## [Unreleased]` の下に書く（版の案は本文に書かない。
+見出しを `- proposed` にしない）。リリースのコミットで `## [X.Y.Z] - YYYY-MM-DD`（公開日、JST）に
+書き換え、空の `## [Unreleased]` を残す。`publish.yml` は、版の節があること・見出しに日付があること・
+節に中身があること・`[Unreleased]` が空であることを確かめ、どれかが欠けると止まる
+（0.35.2 以降、`- proposed` の見出しが直されずに公開されていた）。tag 署名にはこのマシンの `gpg.format=ssh` と `user.signingkey` が要る。
 
 ## ドキュメント方針
 
