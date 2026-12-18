@@ -70,7 +70,7 @@ flowchart TD
 
 ## 人が判断すること
 
-#45 の「決めていないこと」の 4 点です。この提案は、それぞれ「おすすめ」の側で書いています。
+#45 の「決めていないこと」の 4 点です。2026-12-18 に、4 点ともおすすめの側に決まりました（1 は ETSI の規格の確認を条件に。下の「ETSI の規格で確かめたこと」）。版は 0.37.0 に決まりました。
 
 | # | 決めること | おすすめ（この提案の書き方） | ほかの案 |
 | --- | --- | --- | --- |
@@ -79,7 +79,29 @@ flowchart TD
 | 3 | `/SubFilter` を読む経路 | **すべてバイト列の走査で読む**。鍵を導けない暗号化文書でも同じ経路で読め、経路が 1 つで済む | 開いた文書のオブジェクトから読み、読めないときだけ走査する |
 | 4 | `allowBreakingSignatures: true` の成功に、署名辞書が残ることを書くか | **書く**（014） | 書かない（今のまま） |
 
-あわせて、版は minor（0.37.0）を案とします。`SIGNED_PDF` の `next_actions` が変わる文書があるためです。
+版は minor（0.37.0）です。`SIGNED_PDF` の `next_actions` が変わる文書があるためです。
+
+## ETSI の規格で確かめたこと（2026-12-18）
+
+1 の判定（除かれる隙間は `<` で始まり `>` で終わる）を `ETSI.*` に当てる根拠を、ETSI の規格で確かめました。
+
+| 規格 | 箇所 | 書いていること |
+| --- | --- | --- |
+| ETSI EN 319 142-1 V1.1.1（2016-04） | §6.3 k | `ETSI.CAdES.detached` の `ByteRange` は「the entire file, including the Signature Dictionary but excluding the PDF Signature itself (the entry with key Contents)」を覆う |
+| 同 | §5.4.3 | 文書タイムスタンプ（`ETSI.RFC3161`）の `ByteRange` は「the entire document, including the Document Time-stamp dictionary」を覆い、`Contents` の TimeStampToken だけを除く。`Contents` は ISO 32000-1 §7.3.4.3 の十六進文字列 |
+| 同 | §5.5 | `Signature Dictionary` の `Contents` の十六進文字列は、暗号化の対象から外す |
+| ETSI TS 119 142-1 V1.0.1（2015-07） | §6.3 k・§5.4.3 | 上と同じ文 |
+
+読み取れること:
+
+- ETSI も、`ByteRange` が除くのは `Contents` の値だけで、それ以外のファイル全体を覆うと書いています。ISO 32000-2 Table 255 と同じ形です。
+- `Contents` の値は十六進文字列（ISO 32000-1 §7.3.4.3。`<` と `>` で囲む形）です。
+- ただし、**除かれる範囲が `<` と `>` を含むかを、ETSI も直接は書いていません。** 「`Contents` の値（十六進文字列）を除く」から、「隙間の前のバイトの次が `<`、隙間の後ろのバイトの前が `>`」と読むのは、ISO 32000-2 で読んだときと同じ推論です。
+- #45 の本文の試作では、`ETSI.*` の配列 66 個（`doesNotFit` の再現ファイル 4 個を除く 62 個）がこの読みで `fits` になりました。実際のファイルの作り方とは合っています。
+
+この読みで 012 の 2 を `ETSI.*` にも当て、012 の本文に ETSI EN 319 142-1 の箇所を足しました。
+
+参照した文書: [ETSI EN 319 142-1 V1.1.1](https://developer.adobe.com/document-services/docs/assets/70fef5ab21077e8ef86384a148080a0d/ETSI_EN_319_142-1.pdf)（Adobe が配っている写し）、[ETSI TS 119 142-1 V1.0.1](https://www.etsi.org/deliver/etsi_ts/119100_119199/11914201/01.00.01_60/ts_11914201v010001p.pdf)。最新の EN 319 142-1 V1.2.1（2024-01）は有料の配布だけで、読めていません。
 
 ## 確かめていないこと
 

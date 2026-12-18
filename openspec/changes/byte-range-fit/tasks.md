@@ -1,6 +1,6 @@
 ## 1. 前提
 
-- [ ] 1.1 提案の承認（`approved`・`pr` は人が書く）。「人が判断すること」の 4 点と版
+- [ ] 1.1 提案の承認（`approved`・`pr` は人が書く）。「人が判断すること」の 4 点と版は 2026-12-18 に決定済み
 - [ ] 1.2 検体をそろえる（`enc-signed-modify-allowed.pdf`・`sig-x509-rsa-sha1.pdf`・`6-1-12-t01-pass-a.pdf`、`selfmade-pades-lta.pdf` を書き直したもの、そこに署名を 1 本足したもの、`/ByteRange` の語だけを持つもの）
 
 ## 2. 受入テストを先に書く

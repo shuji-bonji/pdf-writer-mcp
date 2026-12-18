@@ -35,7 +35,7 @@
 読めた配列は、次の順で分ける（SHALL）。
 
 1. どれかの組で、開始位置 + 長さがファイルの長さを超えるなら `doesNotFit`（§12.8.1、Table 255）。
-2. SubFilter が `adbe.pkcs7.detached`・`adbe.pkcs7.sha1`（§12.8.3.3.1）、`ETSI.CAdES.detached`（§12.8.3.4.2）、`ETSI.RFC3161`（§12.8.5.2）で組が 2 つ `[a0 a1 b0 b1]` なら、オフセット `a0 + a1` が `<`、`b0 - 1` が `>` のとき `fits`、そうでなければ `doesNotFit`。
+2. SubFilter が `adbe.pkcs7.detached`・`adbe.pkcs7.sha1`（§12.8.3.3.1）、`ETSI.CAdES.detached`（§12.8.3.4.2、ETSI EN 319 142-1 §6.3 k）、`ETSI.RFC3161`（§12.8.5.2、同 §5.4.3）で組が 2 つ `[a0 a1 b0 b1]` なら、オフセット `a0 + a1` が `<`、`b0 - 1` が `>` のとき `fits`、そうでなければ `doesNotFit`。
 3. それ以外は `notChecked`。
 
 `b0 + b1` がファイルの長さと等しいことは求めない（SHALL。§12.8.1 の複数の署名）。ダイジェストは計算しない（SHALL）。
