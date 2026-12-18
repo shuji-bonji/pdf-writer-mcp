@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.37.1] - 2026-12-18
+
+### Fixed
+
+- **Singular and plural in the signature warnings.** With one signature dictionary left in a
+  rewritten output, the `allowBreakingSignatures` warning read "1 signature dictionary
+  (/ByteRange) remain in the output as they were. Their /ByteRange values …". The warnings of
+  `preserveSignatures` had the same form ("1 of the 3 /ByteRange arrays … do not fit … they
+  point …"). They now agree with the count, and a file with a single array says "The only
+  /ByteRange array". Only the wording changed: when the warnings appear and the counts they give
+  are the same.
+
 ## [0.37.0] - 2026-12-18
 
 Minor release. Signed-file detection reads where `/ByteRange`

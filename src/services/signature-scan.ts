@@ -286,6 +286,12 @@ export function countByteRanges(bytes: Uint8Array): ByteRangeCounts {
   return { found: entries.length, fits, doesNotFit, notChecked };
 }
 
+/** 「N of the M /ByteRange arrays」。M が 1 のときは「the only /ByteRange array」 */
+function ofArrays(n: number, found: number): string {
+  if (found === 1) return 'The only /ByteRange array';
+  return `${n} of the ${found} /ByteRange arrays`;
+}
+
 function dictionaries(n: number): string {
   return `${n} signature dictionar${n === 1 ? 'y' : 'ies'}`;
 }
@@ -301,17 +307,17 @@ export function appendedWarnings(counts: ByteRangeCounts): string[] {
   const warnings: string[] = [];
   if (counts.doesNotFit > 0) {
     warnings.push(
-      `${counts.doesNotFit} of the ${counts.found} /ByteRange arrays in the input do not fit this ` +
-        'file: they point outside it or not at the < and > around /Contents (ISO 32000-2 §12.8.1). ' +
+      `${ofArrays(counts.doesNotFit, counts.found)} in the input ${counts.doesNotFit === 1 ? 'does' : 'do'} not fit this ` +
+        `file: ${counts.doesNotFit === 1 ? 'it points' : 'they point'} outside it or not at the < and > around /Contents (ISO 32000-2 §12.8.1). ` +
         'The incremental update was appended without changing existing bytes, and it does not ' +
-        'change those arrays. pdf-verify-mcp (verify_signatures) checks the signatures.',
+        `change ${counts.doesNotFit === 1 ? 'that array' : 'those arrays'}. pdf-verify-mcp (verify_signatures) checks the signatures.`,
     );
   }
   if (counts.notChecked > 0) {
     warnings.push(
-      `${counts.notChecked} of the ${counts.found} /ByteRange arrays in the input were not checked ` +
-        'against the < and > around /Contents, because their /SubFilter is not one this server ' +
-        'checks (only that they point inside the file). pdf-verify-mcp (verify_signatures) checks ' +
+      `${ofArrays(counts.notChecked, counts.found)} in the input ${counts.notChecked === 1 ? 'was' : 'were'} not checked ` +
+        `against the < and > around /Contents, because ${counts.notChecked === 1 ? 'its' : 'their'} /SubFilter is not one this server ` +
+        `checks (only that ${counts.notChecked === 1 ? 'it points' : 'they point'} inside the file). pdf-verify-mcp (verify_signatures) checks ` +
         'the signatures.',
     );
   }
@@ -325,8 +331,12 @@ export function appendedWarnings(counts: ByteRangeCounts): string[] {
 export function rewrittenWarnings(remaining: number): string[] {
   if (remaining === 0) return [];
   return [
-    `The whole file was rewritten (allowBreakingSignatures), and ${dictionaries(remaining)} ` +
-      '(/ByteRange) remain in the output as they were. Their /ByteRange values describe the input ' +
-      'file, not this output, so this rewrite has invalidated the signatures they hold.',
+    remaining === 1
+      ? 'The whole file was rewritten (allowBreakingSignatures), and 1 signature dictionary ' +
+        '(/ByteRange) remains in the output as it was. Its /ByteRange value describes the input ' +
+        'file, not this output, so this rewrite has invalidated the signature it holds.'
+      : `The whole file was rewritten (allowBreakingSignatures), and ${dictionaries(remaining)} ` +
+        '(/ByteRange) remain in the output as they were. Their /ByteRange values describe the input ' +
+        'file, not this output, so this rewrite has invalidated the signatures they hold.',
   ];
 }

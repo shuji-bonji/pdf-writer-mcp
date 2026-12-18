@@ -21,7 +21,11 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { encryptPdf } from 'normativepdf';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { buildServer } from '../src/server.js';
-import { countByteRanges } from '../src/services/signature-scan.js';
+import {
+  appendedWarnings,
+  countByteRanges,
+  rewrittenWarnings,
+} from '../src/services/signature-scan.js';
 import { asPublic } from './helpers/public-args.js';
 
 // biome-ignore lint/suspicious/noExplicitAny: 応答の形そのものを検査する
@@ -393,5 +397,47 @@ describe('SPEC-WRITER-COMMON-ERRORS-016 どの配列も合わない文書への 
     expect(body.code).toBe('SIGNED_PDF');
     expect(actionsOf(body)).toEqual(['retry_with_allowBreakingSignatures']);
     expect(body.hint).toMatch(/before it was rewritten/i);
+  });
+});
+
+describe('警告の文の単数形と複数形', () => {
+  it('書き直した出力に署名辞書が 1 つ残るときは単数形で書く', () => {
+    const [w] = rewrittenWarnings(1);
+    expect(w).toMatch(
+      /1 signature dictionary \(\/ByteRange\) remains in the output as it was\. Its /,
+    );
+    expect(w).not.toMatch(/\bremain\b|\bthey\b|\bTheir\b/);
+  });
+
+  it('2 つ以上残るときは複数形で書く', () => {
+    const [w] = rewrittenWarnings(2);
+    expect(w).toMatch(
+      /2 signature dictionaries \(\/ByteRange\) remain in the output as they were\. Their /,
+    );
+  });
+
+  it('合わない配列・判定しなかった配列が 1 つのときは単数形で書く', () => {
+    const w = appendedWarnings({ found: 3, fits: 1, doesNotFit: 1, notChecked: 1 });
+    expect(w[0]).toMatch(
+      /^1 of the 3 \/ByteRange arrays in the input does not fit this file: it points /,
+    );
+    expect(w[1]).toMatch(
+      /^1 of the 3 \/ByteRange arrays in the input was not checked .* because its \/SubFilter/,
+    );
+  });
+
+  it('配列が 1 つだけで判定しなかったときは「the only」と書く', () => {
+    const [w] = appendedWarnings({ found: 1, fits: 0, doesNotFit: 0, notChecked: 1 });
+    expect(w).toMatch(/^The only \/ByteRange array in the input was not checked /);
+  });
+
+  it('2 つ以上のときは複数形で書く', () => {
+    const w = appendedWarnings({ found: 5, fits: 1, doesNotFit: 2, notChecked: 2 });
+    expect(w[0]).toMatch(
+      /^2 of the 5 \/ByteRange arrays in the input do not fit this file: they point /,
+    );
+    expect(w[1]).toMatch(
+      /^2 of the 5 \/ByteRange arrays in the input were not checked .* because their \/SubFilter/,
+    );
   });
 });
