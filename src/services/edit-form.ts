@@ -190,7 +190,7 @@ export async function fillForm(args: FillFormArgs): Promise<FormResult> {
     filled: names.length,
     flattened,
     fields: flattened ? [] : fields,
-    warnings: warnings.length > 0 ? warnings : undefined,
+    warnings: mergeWarnings(saved.warnings, warnings),
   };
 }
 
@@ -223,8 +223,14 @@ export async function flattenFormTool(args: FlattenFormArgs): Promise<FormResult
     filled: 0,
     flattened: true,
     fields: [],
-    warnings: warnings.length > 0 ? warnings : undefined,
+    warnings: mergeWarnings(saved.warnings, warnings),
   };
+}
+
+/** 出口の warnings（署名辞書など）とフォームの warnings を 1 つにする。空なら undefined */
+function mergeWarnings(fromSave: string[] | undefined, own: string[]): string[] | undefined {
+  const all = [...(fromSave ?? []), ...own];
+  return all.length > 0 ? all : undefined;
 }
 
 /** R-12.5.5-23: `/AS` の指す外観が無ければ何も描かない。黙って消さずに報告する */

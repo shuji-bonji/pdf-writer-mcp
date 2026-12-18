@@ -39,6 +39,7 @@ import { infoKeys, removeInfoEntriesExcept, setInfoEntries } from './info-dict.j
 import { droppedLinksWarning, dropUnresolvedNamedLinks } from './named-links.js';
 import { saveRawBytes, touchModDate } from './output-edited.js';
 import { ensureFileIdentifier } from './pdfa-cos.js';
+import { countByteRanges, rewrittenWarnings } from './signature-scan.js';
 import { createXmpFromInfo, syncXmpWithInfo } from './xmp-cos.js';
 
 /** 基本メタデータを src から dst へ引き継ぐ（ページの複写は文書情報を運ばない） */
@@ -104,6 +105,9 @@ async function saveWithDocLevelWarnings(
   await touchModDate(to, documentDate(to));
   await identifyIfPdf20(to);
   const bytes = await to.save();
+  // SPEC-WRITER-COMMON-ERRORS-014: 複製したページの署名フィールドが署名辞書を運ぶことがある。
+  // 運んだかどうかは出力で数える（出力はオブジェクトストリームを使わないので走査で見える）
+  warnings.push(...rewrittenWarnings(countByteRanges(bytes).found));
   const result = await saveRawBytes(bytes, (await to.pages()).length, opts);
   if (warnings.length > 0) {
     logger.info('PageOps', `${tool}: document-level info was not carried over (see warnings)`);
@@ -340,6 +344,8 @@ export async function splitPdf(
   let warnings: string[] = [];
   // #38: 名前が引けないリンクはパートごとに違うので、パートごとの数を集める
   const droppedLinks: string[] = [];
+  // SPEC-WRITER-COMMON-ERRORS-014: パートに運ばれた署名辞書の数（全パートの合計）
+  let remaining = 0;
   for (const [index, range] of ranges.entries()) {
     const pageNums = parsePageSpec(range, total, `ranges[${index}]`);
     const { to, warnings: carry } = await copyIntoNewDoc(opened, pageNums);
@@ -351,7 +357,9 @@ export async function splitPdf(
     const outputPath = join(outputDir, `${base}${index + 1}.pdf`);
     await touchModDate(to, documentDate(to));
     await identifyIfPdf20(to);
-    const saved = await saveRawBytes(await to.save(), (await to.pages()).length, { outputPath });
+    const partBytes = await to.save();
+    remaining += countByteRanges(partBytes).found;
+    const saved = await saveRawBytes(partBytes, (await to.pages()).length, { outputPath });
     files.push({
       path: saved.path as string,
       pageCount: saved.pageCount,
@@ -366,6 +374,7 @@ export async function splitPdf(
         'annotations are kept, but they no longer point anywhere.',
     );
   }
+  warnings.push(...rewrittenWarnings(remaining));
   logger.info('PageOps', `Split "${opened.absPath}" into ${files.length} file(s)`);
   return {
     files,

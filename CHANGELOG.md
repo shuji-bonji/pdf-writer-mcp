@@ -2,6 +2,64 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.37.0] - proposed
+
+Version decided by the maintainer: 0.37.0. Signed-file detection reads where `/ByteRange`
+points. Changed `SPEC-WRITER-COMMON-ERRORS-005`; added `-011` to `-016`. OpenSpec change
+`byte-range-fit` (#45, spec PR #65).
+
+### Fixed
+
+- **`preserveSignatures` was offered for, and accepted on, files whose signatures no longer fit
+  the file** (#45).
+  - Symptom: a signed file that had been rewritten as a whole after signing (for example by
+    `qpdf in.pdf out.pdf`) still got `SIGNED_PDF` with `retry_with_preserveSignatures` first,
+    and the retry succeeded with `incremental: true` and the description "keeping the
+    signatures intact", although the bytes the signatures covered were already gone.
+    In #45 the rewrite came from following the `ENCRYPTED_PDF` hint itself
+    (`qpdf --decrypt in.pdf out.pdf`) on an encrypted, signed file.
+  - Cause: the entry check only looked for the 10 bytes `/ByteRange` anywhere in the file
+    (`containsSignature`). It never read the array or where it points.
+  - Why it was not caught: every test fixture marked a file as signed with a comment such as
+    `% /ByteRange [0 0 0 0]`, so no test had an array that pointed at a real `/Contents`, and none
+    compared a signed file with its rewritten copy.
+
+### Changed
+
+- **The entry check reads each `/ByteRange` as an array of integer pairs** and the
+  `/SubFilter` of the same dictionary, by scanning the bytes (both are direct objects, so this
+  also works on encrypted files). Occurrences that do not parse as such an array — the word
+  inside a content stream, for example — are not counted, so such a file is no longer refused.
+  Each array is counted as `fits`, `doesNotFit` or `notChecked`:
+  - `doesNotFit` when a range ends past the end of the file (ISO 32000-2 §12.8.1, Table 255);
+  - for `adbe.pkcs7.detached`, `adbe.pkcs7.sha1`, `ETSI.CAdES.detached` and `ETSI.RFC3161`
+    with two pairs `[a0 a1 b0 b1]`: `fits` when the byte at `a0 + a1` is `<` and the byte at
+    `b0 - 1` is `>`, otherwise `doesNotFit` (§12.8.3.3.1, §12.8.3.4.2, §12.8.5.2; ETSI EN 319
+    142-1 §6.3 k and §5.4.3);
+  - `notChecked` otherwise (for example `adbe.x509.rsa_sha1`).
+  No digest is computed; checking signatures stays with pdf-verify-mcp `verify_signatures`.
+- **`SIGNED_PDF` carries `detail.byteRanges`** (`found`, `fits`, `doesNotFit`, `notChecked`).
+  The `action` and `example` of `next_actions` are unchanged.
+  - When no array fits (`doesNotFit === found`), `next_actions` holds only
+    `retry_with_allowBreakingSignatures`, and a call with `preserveSignatures: true` is refused
+    with `SIGNED_PDF` and writes nothing. The `hint` says to use the file as it was before it was
+    rewritten, if it is still available.
+  - Otherwise `preserveSignatures: true` proceeds as before; when arrays do not fit or were not
+    checked, the success response's `warnings` give the counts.
+- **`allowBreakingSignatures: true` reports that signature dictionaries remain in the output**
+  (in `warnings`), with `/ByteRange` values that describe the input. Page-copying tools
+  (`merge_pdfs`, `split_pdf`, `extract_pages`, `delete_pages`, `reorder_pages`) count them in
+  the output.
+- **`ENCRYPTED_PDF` on a file with a signature dictionary** carries `detail.byteRanges` and a
+  `hint` without the `qpdf --decrypt` example: decrypting rewrites the whole file, so the bytes
+  `/ByteRange` points to would not remain.
+- **Wording**: tool descriptions, argument descriptions, `instructions`, the
+  `retry_with_preserveSignatures` reason and the README no longer say that signatures stay
+  valid or intact. They say that the incremental update leaves the existing bytes unchanged
+  (§12.8.1 NOTE 1), and that pdf-verify-mcp checks signatures.
+- `fill_form` and `flatten_form` now keep the `warnings` of the save step instead of replacing
+  them with their own.
+
 ## [0.36.0] - proposed
 
 Version decided by the maintainer: 0.36.0 (`package.json` still says 0.35.1). Error responses and

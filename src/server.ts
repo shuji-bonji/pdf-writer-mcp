@@ -48,9 +48,11 @@ Other limits worth knowing before you plan a job:
     on. With tagged: true it declares PDF/UA-2 instead of PDF/UA-1, and PDF/UA-2 is the one that
     can stand together with PDF/A-4. Plain PDF/A-4 requires every embedded file to be PDF/A itself, so a document carrying a
     CSV or JSON attachment has to be declared "pdfa-4f", not "pdfa-4".
-  - No signing. Editing a signed PDF normally invalidates the signature; pass
-    preserveSignatures: true to append an incremental update instead, or
-    allowBreakingSignatures: true to proceed destructively — never silently.
+  - No signing. Editing a signed PDF rewrites the whole file, which invalidates the signatures;
+    pass preserveSignatures: true to append an incremental update that leaves the existing bytes
+    unchanged, or allowBreakingSignatures: true to rewrite anyway — never silently. A file whose
+    /ByteRange arrays no longer fit (rewritten after signing) is refused preserveSignatures.
+    pdf-verify-mcp verify_signatures checks signatures; this server does not.
   - Fonts, transparency, encryption and JavaScript are not repaired by ensure_pdfa. It only
     supplies document-level requirements.
   - Always pass outputFile (a name relative to the output folder, e.g. "report.pdf"). Omitting

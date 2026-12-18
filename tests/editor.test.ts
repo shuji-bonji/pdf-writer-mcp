@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { containsSignature } from '../src/services/signature-scan.js';
+import { countByteRanges } from '../src/services/signature-scan.js';
 import {
   handleDeletePages,
   handleExtractPages,
@@ -202,9 +202,9 @@ describe('signature guard', () => {
     const doc = await PDFDocument.create();
     doc.addPage([100, 100]);
     const clean = await doc.save();
-    expect(containsSignature(clean)).toBe(false);
+    expect(countByteRanges(clean).found).toBe(0);
     const signedish = Buffer.concat([Buffer.from(clean), Buffer.from('\n/ByteRange [0 1 2 3]')]);
-    expect(containsSignature(signedish)).toBe(true);
+    expect(countByteRanges(signedish).found).toBe(1);
   });
 
   it('blocks editing signed-looking PDFs unless explicitly allowed', async () => {
@@ -219,7 +219,7 @@ describe('signature guard', () => {
     );
 
     await expect(handleRotatePages({ inputPath: path, rotation: 90 })).rejects.toThrow(
-      /digitally signed/,
+      /signature dictionary/,
     );
 
     const result = (await handleRotatePages({

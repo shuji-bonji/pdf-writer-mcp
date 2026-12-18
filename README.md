@@ -138,10 +138,10 @@ Page specs use `"1,3-5,8-"` (1-based; `-3` means up to page 3, `8-` means page 8
 Shared options: `outputFile`, `overwrite`, `returnBase64`, `allowBreakingSignatures`.
 
 > [!IMPORTANT]
-> **Editing signed PDFs**: an ordinary save rewrites the whole file, so editing normally invalidates existing signatures. PDFs containing `/ByteRange` are rejected by default.
+> **Editing signed PDFs**: an ordinary save rewrites the whole file, so editing invalidates existing signatures. A PDF with a signature dictionary (a `/ByteRange` array of integer pairs) is refused by default with `SIGNED_PDF`, and `detail.byteRanges` counts the arrays by whether they fit this file: `found`, `fits` (they point at the `<` and `>` around `/Contents`), `doesNotFit` (they point outside the file or elsewhere — the file was rewritten after signing) and `notChecked` (a `/SubFilter` whose layout is not checked). No digest is computed; checking signatures is pdf-verify-mcp's `verify_signatures`.
 >
-> - `preserveSignatures: true` — appends an ISO 32000 incremental update that **keeps every signature valid** (the original bytes are untouched). Supported by every editing tool that adds to a document: `add_annotation`, `set_metadata`, `add_bookmarks`, `tag_form_fields`, `ensure_tagged`, `attach_file`, `stamp_page_numbers`, `add_watermark` (on tagged PDFs the structure-tree changes ride the same increment)
-> - `allowBreakingSignatures: true` — proceed destructively, invalidating signatures
+> - `preserveSignatures: true` — appends an ISO 32000 incremental update that leaves the existing bytes unchanged (§12.8.1 NOTE 1). Refused when no array fits this file; when some arrays do not fit or were not checked, the response's `warnings` say how many. Supported by every editing tool that adds to a document: `add_annotation`, `set_metadata`, `add_bookmarks`, `tag_form_fields`, `ensure_tagged`, `attach_file`, `stamp_page_numbers`, `add_watermark` (on tagged PDFs the structure-tree changes ride the same increment)
+> - `allowBreakingSignatures: true` — rewrite the whole file anyway, invalidating the signatures. The `warnings` say that the signature dictionaries remain in the output with `/ByteRange` values that describe the input, not the output
 > - Certified documents (DocMDP) are refused when the change type is not permitted by the certification level (§12.8.2.2)
 >
 > Measured: stacked increments on a really-signed PDF keep pdf-verify-mcp reporting **VALID**, and incremental structure updates on tagged PDFs stay veraPDF **COMPLIANT (106/106)**.
@@ -320,16 +320,17 @@ Errors are structured, following the same contract as `pdf-reader-mcp`: a stable
 
 ```jsonc
 {
-  "error": "\"/in/signed.pdf\" appears to be digitally signed (/ByteRange found). …",
+  "error": "\"/in/signed.pdf\" holds 1 signature dictionary (/ByteRange). …",
   "code": "SIGNED_PDF",
   "retryable": true,
   "next_actions": [
     {
       "action": "retry_with_allowBreakingSignatures",
-      "reason": "Only if invalidating the signature is acceptable…",
+      "reason": "Only if invalidating the signatures by rewriting the whole file is acceptable…",
       "example": { "allowBreakingSignatures": true }
     }
-  ]
+  ],
+  "detail": { "byteRanges": { "found": 1, "fits": 1, "doesNotFit": 0, "notChecked": 0 } }
 }
 ```
 

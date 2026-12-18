@@ -122,6 +122,16 @@ export interface ErrorDetail {
   /** `ENCRYPTED_PDF`: 空の利用者パスワードで鍵を導けたか（ISO 32000-2 §7.6.4.3.2） */
   keyDerived?: boolean;
   /**
+   * `SIGNED_PDF`・署名辞書を持つ `ENCRYPTED_PDF`: 入力の `/ByteRange` の配列を、このファイルの上での
+   * 配置で分けた数（SPEC-WRITER-COMMON-ERRORS-005・011〜013）
+   */
+  byteRanges?: {
+    readonly found: number;
+    readonly fits: number;
+    readonly doesNotFit: number;
+    readonly notChecked: number;
+  };
+  /**
    * `FONT_REQUIRED`・`MISSING_GLYPH`: 原因の字の `U+XXXX`（重複なし・出てきた順・
    * 最初の `LIMITS.ERROR_DETAIL_MAX_CHARACTERS` 字まで）。SPEC-WRITER-COMMON-ERRORS-007
    */
@@ -273,8 +283,8 @@ export const NEXT_ACTIONS = {
   preserveSignatures: (): NextAction => ({
     action: 'retry_with_preserveSignatures',
     reason:
-      'The edit can keep the signatures by an incremental update, which appends to the file ' +
-      'without touching the original bytes. Supported by add_annotation / set_metadata / ' +
+      'The edit can be appended as an incremental update, which leaves the existing bytes ' +
+      'unchanged (ISO 32000-2 §12.8.1 NOTE 1). Supported by add_annotation / set_metadata / ' +
       'add_bookmarks / tag_form_fields (tagged documents included). Add ' +
       '"preserveSignatures": true and call again.',
     example: { preserveSignatures: true },
@@ -282,7 +292,7 @@ export const NEXT_ACTIONS = {
   allowBreakingSignatures: (): NextAction => ({
     action: 'retry_with_allowBreakingSignatures',
     reason:
-      'Only if invalidating the signatures is acceptable: call again with the same arguments ' +
+      'Only if invalidating the signatures by rewriting the whole file is acceptable: call again with the same arguments ' +
       'plus "allowBreakingSignatures": true.',
     example: { allowBreakingSignatures: true },
   }),

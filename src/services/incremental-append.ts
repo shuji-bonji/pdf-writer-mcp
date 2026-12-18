@@ -44,6 +44,7 @@ import type { OpenedForEdit } from './edit-open.js';
 import { describeOutput } from './output-declares.js';
 import { touchModDate } from './output-edited.js';
 import { writeOutputFile } from './output-write.js';
+import { appendedWarnings } from './signature-scan.js';
 
 /**
  * `/ID` の第 2 要素を更新する（§14.4）。
@@ -125,6 +126,9 @@ export async function appendOpened(
     incremental: true,
     output: await describeOutput(bytes),
   };
+  // SPEC-WRITER-COMMON-ERRORS-013: 合わない配列・判定しなかった配列の数を書く
+  const signatureWarnings = appendedWarnings(opened.byteRanges);
+  if (signatureWarnings.length > 0) result.warnings = signatureWarnings;
 
   if (opts.outputPath) {
     const abs = resolve(opts.outputPath);

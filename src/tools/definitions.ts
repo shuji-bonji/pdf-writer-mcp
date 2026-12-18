@@ -117,7 +117,7 @@ export const tools: ToolDefinition[] = [
       'In documents with XMP (/Metadata), dc:title etc. are synchronized to prevent divergence; XMP values you did not pass are carried over as written (other languages of dc:title, every dc:creator, unknown namespaces). ' +
       'On a PDF 2.0 input the values go to XMP and no new Info entries are added (ISO 32000-2 14.3.3 deprecates Info metadata); on a PDF/UA-2 input the existing Info entries are moved to XMP and removed. The output keeps the version of its input. ' +
       'tdmReservation (0 | 1) and tdmPolicy (URL) write the W3C TDM Reservation Protocol statement to XMP (tdm:reservation / tdm:policy, namespace http://www.w3.org/ns/tdmrep/); a document without XMP gets one. When the document declares PDF/A, the tdmrep schema is also described in pdfaExtension:schemas, so veraPDF does not fail ISO 19005-2 6.6.2.3 on it. ' +
-      'For signed PDFs, preserveSignatures: true updates while keeping the signatures intact.',
+      'For signed PDFs, preserveSignatures: true appends an incremental update that leaves the existing bytes unchanged.',
     inputSchema: toPublicSchema(SetMetadataInputSchema),
     annotations: base,
   },
@@ -169,7 +169,7 @@ export const tools: ToolDefinition[] = [
     title: 'Add Bookmarks (Outline)',
     description:
       'Set the bookmarks (outline) of a PDF. Existing bookmarks are replaced. Nest with children. ' +
-      'For signed PDFs, preserveSignatures: true sets them while keeping the signatures intact. ' +
+      'For signed PDFs, preserveSignatures: true sets them in an incremental update that leaves the existing bytes unchanged. ' +
       'When the input declares PDF/UA-2, each bookmark goes to a structure destination as ISO 14289-2 §8.8 requires: ' +
       'a GoTo action whose SD names the structure element that starts on the target page, with D kept as the page ' +
       'destination for viewers that do not read SD. A page with no structure content gets a page destination and is named in warnings (v0.27.0).',
@@ -182,7 +182,7 @@ export const tools: ToolDefinition[] = [
     description:
       'Add one annotation to a page: sticky note (text), highlight, or rectangle (square). ' +
       'Coordinates are in PDF space (origin bottom-left, pt). ' +
-      'For signed PDFs, preserveSignatures: true appends an incremental update without invalidating existing signatures ' +
+      'For signed PDFs, preserveSignatures: true appends an incremental update that leaves the existing bytes unchanged ' +
       '(in tagged documents the enclosure in an Annot structure element rides the same update, preserving PDF/UA conformance).',
     inputSchema: toPublicSchema(AddAnnotationSchema),
     annotations: { ...base, idempotentHint: false },
@@ -240,7 +240,7 @@ export const tools: ToolDefinition[] = [
       'On a PDF/UA-2 document each newly bound widget without /Contents also gets one (ISO 14289-2 §8.10.2.3; no Lbl is created): the label, else the existing /TU, else the field name. ' +
       'Widgets already bound to the structure tree are skipped, so it is safe to run repeatedly. ' +
       "Untagged documents are out of scope (rebuild with the create tools' tagged: true, or run ensure_tagged first). " +
-      'For signed PDFs, preserveSignatures: true repairs while keeping the signatures intact (approval signatures only; certification signatures are refused).',
+      'For signed PDFs, preserveSignatures: true repairs in an incremental update that leaves the existing bytes unchanged (approval signatures only; certification signatures are refused).',
     inputSchema: toPublicSchema(TagFormFieldsSchema),
     annotations: base,
   },
@@ -289,7 +289,7 @@ export const tools: ToolDefinition[] = [
       'When the document carries machine-readable attachments, apply it **after** attach_file. ' +
       'For signed PDFs, preserveSignatures: true (approval signatures only; certification signatures are refused). ' +
       'However, **the -4 flavours combined with preserveSignatures are refused unless the input is already PDF 2.0** ' +
-      '(an incremental update cannot rewrite the file header, and rewriting it would break the signatures). ' +
+      '(an incremental update cannot rewrite the file header, and rewriting the header means rewriting the whole file). ' +
       '**The -4 flavours are refused (INVALID_ARGUMENT, next_actions: flavour "pdfa-3b") when the input declares PDF/UA-1**: ' +
       'PDF/A-4 needs a PDF 2.0 header and PDF/UA-1 allows only 1.0 to 1.7 (ISO 14289-1 §6.1). ' +
       'Conversely, **"pdfa-3b" is refused (next_actions: flavour "pdfa-4") when the input declares PDF/UA-2**, which requires ' +

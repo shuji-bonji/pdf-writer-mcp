@@ -138,10 +138,10 @@ XMP を書き直すツール（`set_metadata`・`ensure_pdfa`）は、渡され�
 共通オプション: `outputFile` / `overwrite` / `returnBase64` / `allowBreakingSignatures`。
 
 > [!IMPORTANT]
-> **署名済み PDF の編集**: 通常の保存はファイル全体を書き直すため、通常の編集では既存の電子署名は必ず無効化されます。`/ByteRange` を含む PDF は既定でエラーになります。
+> **署名済み PDF の編集**: 通常の保存はファイル全体を書き直すため、通常の編集では既存の電子署名は必ず無効化されます。署名辞書（整数の組の配列として読める `/ByteRange`）を持つ PDF は、既定で `SIGNED_PDF` のエラーになります。`detail.byteRanges` には、配列がこのファイルの上で合うかを分けた数が入ります: `found`（読めた数）、`fits`（`/Contents` の `<` と `>` の前後を指している）、`doesNotFit`（ファイルの外や別の位置を指している。署名の後で全体が書き直されたファイル）、`notChecked`（位置を判定しない `/SubFilter`）。ダイジェストは計算しません。署名の検証は pdf-verify-mcp の `verify_signatures` が行います。
 >
-> - `preserveSignatures: true` — **署名を保持したまま** ISO 32000 の増分更新として末尾追記します（元のバイト列に一切触れません）。対応: 文書に追加する編集ツールすべて（`add_annotation` / `set_metadata` / `add_bookmarks` / `tag_form_fields` / `ensure_tagged` / `attach_file` / `stamp_page_numbers` / `add_watermark`。タグ付き文書では構造木の変更も同じ増分に載ります）
-> - `allowBreakingSignatures: true` — 署名を無効化して破壊的に続行します
+> - `preserveSignatures: true` — ISO 32000 の増分更新として末尾に追記し、既存のバイトを書き換えません（§12.8.1 NOTE 1）。どの配列もこのファイルの上で合わない文書では断ります。合わない配列や判定しなかった配列があるときは、応答の `warnings` にその数を書きます。対応: 文書に追加する編集ツールすべて（`add_annotation` / `set_metadata` / `add_bookmarks` / `tag_form_fields` / `ensure_tagged` / `attach_file` / `stamp_page_numbers` / `add_watermark`。タグ付き文書では構造木の変更も同じ増分に載ります）
+> - `allowBreakingSignatures: true` — 署名を無効化して、ファイル全体を書き直します。応答の `warnings` に、署名辞書が出力に残り、その `/ByteRange` の値は入力のファイルを指したままであることを書きます
 > - 認証署名（DocMDP）の許可レベルに反する変更は拒否されます（§12.8.2.2）
 >
 > 実測: 実署名（CMS）PDF への多段の増分後も署名 **VALID**、タグ付き文書への増分構造更新後も veraPDF **COMPLIANT（106/106）**。
@@ -288,16 +288,17 @@ veraPDF 1.30.0 で実測: `pdfa-4` **109/109 COMPLIANT**。CSV を添付した�
 
 ```jsonc
 {
-  "error": "\"/in/signed.pdf\" appears to be digitally signed (/ByteRange found). …",
+  "error": "\"/in/signed.pdf\" holds 1 signature dictionary (/ByteRange). …",
   "code": "SIGNED_PDF",
   "retryable": true,
   "next_actions": [
     {
       "action": "retry_with_allowBreakingSignatures",
-      "reason": "署名を無効化してよい場合のみ…",
+      "reason": "ファイル全体を書き直して署名を無効化してよい場合のみ…",
       "example": { "allowBreakingSignatures": true }
     }
-  ]
+  ],
+  "detail": { "byteRanges": { "found": 1, "fits": 1, "doesNotFit": 0, "notChecked": 0 } }
 }
 ```
 

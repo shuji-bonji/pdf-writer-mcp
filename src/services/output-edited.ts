@@ -29,6 +29,7 @@ import { setInfoEntries } from './info-dict.js';
 import { describeOutput } from './output-declares.js';
 import { writeOutputFile } from './output-write.js';
 import { pdfDate } from './pdf-date.js';
+import { rewrittenWarnings } from './signature-scan.js';
 
 export interface SaveOpenedExtras {
   /**
@@ -111,7 +112,11 @@ export async function saveOpened(
       },
     );
   }
-  return saveRawBytes(bytes, (await editor.pages()).length, opts);
+  const result = await saveRawBytes(bytes, (await editor.pages()).length, opts);
+  // SPEC-WRITER-COMMON-ERRORS-014: 全書き直しは署名辞書をそのまま運ぶ（入力と同じ文書）
+  const signatureWarnings = rewrittenWarnings(opened.byteRanges.found);
+  if (signatureWarnings.length > 0) result.warnings = signatureWarnings;
+  return result;
 }
 
 /**

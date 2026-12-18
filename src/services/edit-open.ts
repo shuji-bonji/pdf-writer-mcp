@@ -49,7 +49,7 @@ import { MAX_FILE_SIZE_ENV, MIB, maxInputPdfBytes } from '../constants.js';
 import { NEXT_ACTIONS, PdfWriterError } from '../errors.js';
 import type { CommonEditOptions } from '../types/index.js';
 import { logger } from '../utils/logger.js';
-import { containsSignature } from './signature-scan.js';
+import { type ByteRangeCounts, countByteRanges } from './signature-scan.js';
 
 const CTX = 'EditOpen';
 
@@ -122,6 +122,11 @@ export interface OpenedForEdit {
   readonly xref: XrefSource;
   /** 入力が使っていた形。`saveOpened` の既定になる */
   readonly form: SourceForm;
+  /**
+   * 入力の `/ByteRange` の配列を、このファイルの上での配置で分けた数
+   * （SPEC-WRITER-COMMON-ERRORS-011・012）。出口が成功の応答の `warnings` に使う
+   */
+  readonly byteRanges: ByteRangeCounts;
 }
 
 /** 入力が使っていた相互参照の形を読み取る */
@@ -190,19 +195,70 @@ async function recoverXref(
  * 0.23.x は鍵を導ける文書にも導けない文書にも「先に復号せよ」だけを返し、family の
  * 中に復号する手段は無かった。`detail.keyDerived` で 2 つを分け、次の手を書き分ける。
  */
-function encryptedError(absPath: string, keyDerived: boolean, cause?: string): PdfWriterError {
+function encryptedError(
+  absPath: string,
+  keyDerived: boolean,
+  byteRanges: ByteRangeCounts,
+  cause?: string,
+): PdfWriterError {
+  const error = keyDerived
+    ? `"${absPath}" is encrypted (trailer /Encrypt is present; ISO 32000-2 §7.5.5 Table 15). ` +
+      'It opens with the empty user password, but its streams would have to be re-encrypted on write, which pdf-writer-mcp does not do.'
+    : `"${absPath}" is encrypted and the key cannot be derived from the empty user password ` +
+      `(ISO 32000-2 §7.6.4.3.2)${cause ? `: ${cause}` : ''}`;
+  // 🔴 署名辞書を持つ暗号化文書に復号のコマンドを案内しない（SPEC-WRITER-COMMON-ERRORS-005）。
+  //    復号はファイル全体を書き直すので、/ByteRange が指すバイトが残らない（§12.8.1）
+  if (byteRanges.found > 0) {
+    return new PdfWriterError(error, 'ENCRYPTED_PDF', {
+      hint:
+        `The file also holds ${byteRanges.found} signature dictionar${byteRanges.found === 1 ? 'y' : 'ies'} (/ByteRange). ` +
+        'pdf-writer-mcp does not re-encrypt on write, so it has no way to edit this file while leaving ' +
+        'the bytes covered by /ByteRange in place. Decrypting it outside this server rewrites the whole ' +
+        'file, so the bytes that /ByteRange points to would not remain (ISO 32000-2 §12.8.1). ' +
+        'To only read it, pdf-reader-mcp and pdf-verify-mcp read it as it is.',
+      detail: { keyDerived, byteRanges },
+    });
+  }
+  return new PdfWriterError(error, 'ENCRYPTED_PDF', {
+    hint: keyDerived
+      ? 'pdf-writer-mcp cannot edit encrypted files. This one opens with the empty user password, so it can be decrypted outside this server (for example: qpdf --decrypt in.pdf out.pdf) and the decrypted copy edited. To only read it, pdf-reader-mcp and pdf-verify-mcp read it as it is.'
+      : 'pdf-writer-mcp cannot edit encrypted files and takes no password. Decrypt it with the user password outside this server (for example: qpdf --password=<user password> --decrypt in.pdf out.pdf), then pass the decrypted copy. pdf-verify-mcp can read it when given the password.',
+    detail: { keyDerived },
+  });
+}
+
+/**
+ * 署名辞書を持つ文書の拒否（SPEC-WRITER-COMMON-ERRORS-013・016。#45）。
+ *
+ * どの配列もこのファイルの上で合わない文書（`doesNotFit === found`）には
+ * `preserveSignatures` を案内しない。増分更新は既存のバイトを書き換えないが、
+ * `/ByteRange` が指すバイトがもうこのファイルに無いので、残す対象が無い。
+ */
+function signedError(absPath: string, byteRanges: ByteRangeCounts): PdfWriterError {
+  const detail = { byteRanges };
+  if (byteRanges.doesNotFit === byteRanges.found) {
+    return new PdfWriterError(
+      `"${absPath}" holds ${byteRanges.found} signature dictionar${byteRanges.found === 1 ? 'y' : 'ies'} (/ByteRange), ` +
+        'but none of the /ByteRange arrays fits this file: each one points outside the file or not at ' +
+        'the < and > around /Contents (ISO 32000-2 §12.8.1). An incremental update would have no ' +
+        'signed bytes to leave in place, so preserveSignatures is refused.',
+      'SIGNED_PDF',
+      {
+        hint:
+          'The file looks rewritten after it was signed. If the file as it was before it was rewritten ' +
+          'is still available, use that one. pdf-verify-mcp (verify_signatures) checks the signatures.',
+        next_actions: [NEXT_ACTIONS.allowBreakingSignatures()],
+        detail,
+      },
+    );
+  }
   return new PdfWriterError(
-    keyDerived
-      ? `"${absPath}" is encrypted (trailer /Encrypt is present; ISO 32000-2 §7.5.5 Table 15). ` +
-          'It opens with the empty user password, but its streams would have to be re-encrypted on write, which pdf-writer-mcp does not do.'
-      : `"${absPath}" is encrypted and the key cannot be derived from the empty user password ` +
-          `(ISO 32000-2 §7.6.4.3.2)${cause ? `: ${cause}` : ''}`,
-    'ENCRYPTED_PDF',
+    `"${absPath}" holds ${byteRanges.found} signature dictionar${byteRanges.found === 1 ? 'y' : 'ies'} (/ByteRange). ` +
+      'Rewriting the whole file changes the bytes that /ByteRange points to.',
+    'SIGNED_PDF',
     {
-      hint: keyDerived
-        ? 'pdf-writer-mcp cannot edit encrypted files. This one opens with the empty user password, so it can be decrypted outside this server (for example: qpdf --decrypt in.pdf out.pdf) and the decrypted copy edited. To only read it, pdf-reader-mcp and pdf-verify-mcp read it as it is.'
-        : 'pdf-writer-mcp cannot edit encrypted files and takes no password. Decrypt it with the user password outside this server (for example: qpdf --password=<user password> --decrypt in.pdf out.pdf), then pass the decrypted copy. pdf-verify-mcp can read it when given the password.',
-      detail: { keyDerived },
+      next_actions: [NEXT_ACTIONS.preserveSignatures(), NEXT_ACTIONS.allowBreakingSignatures()],
+      detail,
     },
   );
 }
@@ -304,6 +360,9 @@ export async function openForEdit(
   // 0.23.x は署名を先に見て SIGNED_PDF と preserveSignatures の再試行を案内し、
   // 案内どおりの再試行を ENCRYPTED_PDF で断っていた。暗号化された文書は
   // どのフラグでも編集できないので、実行できない再試行を案内しない。
+  // SPEC-WRITER-COMMON-ERRORS-011: 暗号化された文書でも /ByteRange と /SubFilter は平文
+  const byteRanges = countByteRanges(bytes);
+
   let editor: PdfDocumentEditor;
   try {
     editor = await PdfDocumentEditor.open(bytes);
@@ -315,7 +374,7 @@ export async function openForEdit(
     // ころは、これを INVALID_PDF（壊れたファイル）と報告していた。文面の照合は、
     // 型を持たない経路（オブジェクトストリームを読む段の名指し）のために残す
     const encrypted = e instanceof EncryptionError || /encrypt/i.test(cause);
-    if (encrypted) throw encryptedError(absPath, false, cause);
+    if (encrypted) throw encryptedError(absPath, false, byteRanges, cause);
     throw new PdfWriterError(
       `Failed to parse PDF "${absPath}" (corrupted?): ${cause}`,
       'INVALID_PDF',
@@ -325,24 +384,22 @@ export async function openForEdit(
   // 🔴 暗号化は「読めたかどうか」では決まらない。§7.5.5 Table 15 の /Encrypt が
   // あれば、ストリームは暗号文のままなので、書き戻すと中身が壊れる
   if (dictGet(editor.base.trailer, 'Encrypt') !== undefined) {
-    throw encryptedError(absPath, true);
+    throw encryptedError(absPath, true, byteRanges);
   }
 
-  if (containsSignature(bytes) && !opts.allowBreakingSignatures && !opts.preserveSignatures) {
-    throw new PdfWriterError(
-      `"${absPath}" appears to be digitally signed (/ByteRange found). ` +
-        'Rewriting the whole file will invalidate existing signatures.',
-      'SIGNED_PDF',
-      {
-        next_actions: [NEXT_ACTIONS.preserveSignatures(), NEXT_ACTIONS.allowBreakingSignatures()],
-      },
-    );
+  // SPEC-WRITER-COMMON-ERRORS-013・016
+  if (byteRanges.found > 0) {
+    const noneFits = byteRanges.doesNotFit === byteRanges.found;
+    if (noneFits && opts.preserveSignatures) throw signedError(absPath, byteRanges);
+    if (!opts.allowBreakingSignatures && !opts.preserveSignatures) {
+      throw signedError(absPath, byteRanges);
+    }
   }
 
   const form = readSourceForm(editor.base);
   const stop = editor.base.chainStop;
   if (stop.kind === 'complete') {
-    return { editor, absPath, bytes, xref: { kind: 'chain' }, form };
+    return { editor, absPath, bytes, xref: { kind: 'chain' }, form, byteRanges };
   }
 
   // --- 回復読み ---
@@ -383,6 +440,7 @@ export async function openForEdit(
     absPath,
     bytes,
     form,
+    byteRanges,
     xref: {
       kind: 'recovered',
       stop: stop.kind,

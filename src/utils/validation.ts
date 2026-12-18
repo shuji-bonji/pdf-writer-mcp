@@ -145,8 +145,9 @@ export const commonEditShape = {
     .boolean()
     .optional()
     .describe(
-      'When the target is digitally signed (detected via /ByteRange), the default is an error. ' +
-        'Set true to proceed, accepting that the signatures become invalid.',
+      'When the target holds a signature dictionary (a /ByteRange array), the default is an error. ' +
+        'Set true to rewrite the whole file anyway, which invalidates the signatures: the signature ' +
+        'dictionaries stay in the output, but the bytes their /ByteRange pointed to are rewritten.',
     ),
 } as const;
 
@@ -189,9 +190,10 @@ const zPreserveSignatures = z
   .boolean()
   .optional()
   .describe(
-    'Edit a signed PDF via an incremental update (appending) without invalidating existing signatures. ' +
-      'Default false. The original bytes are untouched, so /ByteRange holds. ' +
-      'Changes beyond the certification (DocMDP) permission level are refused.',
+    'Edit a signed PDF by appending an incremental update (ISO 32000-2 §7.5.6), which leaves the ' +
+      'existing bytes unchanged (§12.8.1 NOTE 1). Default false. Refused when no /ByteRange array ' +
+      'fits this file (it was rewritten after signing). Changes beyond the certification (DocMDP) ' +
+      'permission level are refused. To check the signatures, use pdf-verify-mcp verify_signatures.',
   );
 
 export const setMetadataShape = {
@@ -358,8 +360,9 @@ export const addAnnotationShape = {
     .boolean()
     .optional()
     .describe(
-      'Add the annotation to a signed PDF via an incremental update (appending) without invalidating ' +
-        'existing signatures. Default false. The original bytes are untouched, so /ByteRange holds. ' +
+      'Add the annotation to a signed PDF by appending an incremental update, which leaves the ' +
+        'existing bytes unchanged (ISO 32000-2 §12.8.1 NOTE 1). Default false. Refused when no ' +
+        '/ByteRange array fits this file. ' +
         'In tagged PDFs the enclosure in an Annot structure element rides the same update, preserving ' +
         'PDF/UA conformance. Under a certification signature (DocMDP), allowed only at P=3.',
     ),
