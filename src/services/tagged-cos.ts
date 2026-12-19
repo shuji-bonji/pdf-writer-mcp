@@ -368,7 +368,7 @@ async function applyDocumentRequirements(
     (uaPart === 1 || declared.pdfuaRev === PDFUA2_REV) &&
     (title === undefined || title === '' || declared.xmp.includes(xmlEscaped(title)));
   if (!xmpSame) {
-    await writeXmpRequirements(editor, opts, title, infoText);
+    await writeXmpRequirements(editor, opts, title, infoText, declared.xmp);
     (declared.xmp === null ? outcome.addedRequirements : outcome.replacedRequirements).push(
       'XMP(pdfuaid:part, dc:title)',
     );
@@ -382,14 +382,46 @@ async function applyDocumentRequirements(
   }
 }
 
+/**
+ * 入力の XMP にある PDF/A の宣言（`pdfaid:part`・`conformance`・`rev`・`amd`）。
+ * 要素の形（`<pdfaid:part>4</pdfaid:part>`）と属性の形（`pdfaid:part="4"`）の両方を読む。
+ * part が無ければ何も返さない（part の無い宣言は宣言にならない）。
+ */
+function pdfaDeclarationOf(xmp: string | null): {
+  pdfaPart?: number;
+  pdfaConformance?: string;
+  pdfaRev?: number;
+  pdfaAmd?: string;
+} {
+  if (xmp === null) return {};
+  const read = (name: string): string | undefined =>
+    (new RegExp(`<pdfaid:${name}>\\s*([^<\\s]+)\\s*</pdfaid:${name}>`).exec(xmp) ??
+      new RegExp(`\\spdfaid:${name}\\s*=\\s*["']([^"']+)["']`).exec(xmp))?.[1];
+  const part = Number.parseInt(read('part') ?? '', 10);
+  if (Number.isNaN(part)) return {};
+  const conformance = read('conformance');
+  const rev = Number.parseInt(read('rev') ?? '', 10);
+  const amd = read('amd');
+  return {
+    pdfaPart: part,
+    ...(conformance !== undefined ? { pdfaConformance: conformance } : {}),
+    ...(Number.isNaN(rev) ? {} : { pdfaRev: rev }),
+    ...(amd !== undefined ? { pdfaAmd: amd } : {}),
+  };
+}
+
 /** XMP に pdfuaid:part 1 と dc:title などを書く */
 async function writeXmpRequirements(
   editor: PdfDocumentEditor,
   opts: EnsureTaggedOptions,
   title: string | undefined,
   infoText: (key: string) => Promise<string | undefined>,
+  inputXmp: string | null,
 ): Promise<void> {
   await writeXmpMetadata(editor, {
+    // SPEC-WRITER-ENSURE-TAGGED-005（#47）: このツールが書くのは pdfuaid と dc:title。
+    // 入力の PDF/A の宣言は値を変えずに残す（ensure_pdfa が pdfuaid を残すのと揃える）
+    ...pdfaDeclarationOf(inputXmp),
     ...(title !== undefined ? { title } : {}),
     ...((await infoText('Author')) !== undefined ? { author: await infoText('Author') } : {}),
     ...((await infoText('Subject')) !== undefined ? { subject: await infoText('Subject') } : {}),

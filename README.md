@@ -150,6 +150,8 @@ Shared options: `outputFile`, `overwrite`, `returnBase64`, `allowBreakingSignatu
 
 `ensure_tagged` puts an existing PDF into the PDF/UA-1 container. On tagged input the structure tree is left untouched and only missing document-level requirements are repaired (`MarkInfo`, `/Lang`, `DisplayDocTitle`, XMP). On a document that never had a structure tree, a **minimal scaffold** is created — each page's content wrapped in a single `P` element, which makes the text reachable by assistive technology and passes veraPDF (measured: 106/106).
 
+A PDF/A declaration in the input XMP (`pdfaid:part`, `conformance`, `rev`, `amd`) is kept as it was, so a PDF/A-4 file tagged with `ensure_tagged` still declares PDF/A-4 and PDF/UA-2 (`output.declares` reports both). Whether the tagging kept the PDF/A requirements is still for veraPDF to judge.
+
 > [!WARNING]
 > **This is a scaffold, not accessibility.** A machine cannot infer meaning, so headings, lists, tables, reading order and figure alt text are *not* produced. The tool says so in its `warnings`. (Wrapping the content in `Artifact` would also pass veraPDF while hiding the body from screen readers — conformance theatre, deliberately not implemented.) Where you control the source, `create_*` with `tagged: true` produces real structure; `ensure_tagged` is for documents you were handed.
 

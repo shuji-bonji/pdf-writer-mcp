@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+Added `SPEC-WRITER-ENSURE-TAGGED-005`. OpenSpec change `ensure-tagged-keeps-pdfaid` (#47, spec PR #71).
+
+### Fixed
+
+- **`ensure_tagged` dropped the PDF/A declaration from the XMP** (#47).
+  - Symptom: `create_text_pdf` → `ensure_pdfa` (`pdfa-4`) → `ensure_tagged` gave a file whose XMP
+    had `pdfuaid:part 2` but no `pdfaid:part` / `pdfaid:rev`. `identify_conformance` of
+    pdf-verify-mcp read `pdfA: null`, and the response said nothing about it
+    (`output.declares` was `{ pdfua: 2 }`, no warning, no entry in `replacedRequirements`).
+  - Cause: `ensure_tagged` writes a new XMP packet from the Info dictionary and its own
+    `pdfuaid`, and never read the `pdfaid` items of the input packet. `ensure_pdfa` in the other
+    order already kept `pdfuaid`.
+  - Now the input's `pdfaid:part`, `pdfaid:conformance`, `pdfaid:rev` and `pdfaid:amd` (element or
+    attribute form) are written back unchanged, and `output.declares` holds both, e.g.
+    `{ pdfa: "4", pdfua: 2 }`.
+  - Still the same: other XMP items that are not declarations (`xmp:CreatorTool`, unknown
+    namespaces) are rebuilt as before, not carried. Whether the tagging kept the PDF/A
+    requirements is not checked here; measure the output with veraPDF.
+  - Why it was not caught: the tests of `ensure_tagged` started from files without a PDF/A
+    declaration, and the response's `declares` reads the output, so it looked consistent.
+
 ## [0.37.1] - 2026-12-18
 
 ### Fixed

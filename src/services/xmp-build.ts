@@ -46,6 +46,11 @@ export interface XmpOptions {
    * -1〜-3 では使わない。
    */
   pdfaRev?: number;
+  /**
+   * `pdfaid:amd` — PDF/A の追補の識別（例 `2005`）。書き手は名乗らないが、
+   * 入力が持っていたときに運ぶ（SPEC-WRITER-ENSURE-TAGGED-005）。
+   */
+  pdfaAmd?: string;
   /** dc:language */
   lang?: string;
   /**
@@ -213,11 +218,16 @@ export function buildXmpPacket(opts: XmpOptions): string {
     // PDF/A-4 は conformance level を持たず、代わりに rev（版の年）を名乗る
     const rev =
       opts.pdfaRev !== undefined ? `      <pdfaid:rev>${opts.pdfaRev}</pdfaid:rev>\n` : '';
+    const amd =
+      opts.pdfaAmd !== undefined
+        ? `      <pdfaid:amd>${escapeXml(opts.pdfaAmd)}</pdfaid:amd>\n`
+        : '';
     parts.push(
       `    <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/">\n` +
         `      <pdfaid:part>${opts.pdfaPart}</pdfaid:part>\n` +
         conformance +
         rev +
+        amd +
         `    </rdf:Description>`,
     );
   }
