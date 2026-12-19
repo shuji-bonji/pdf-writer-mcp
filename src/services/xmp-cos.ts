@@ -29,7 +29,7 @@ import {
   dictGetRaw,
   type PdfDocumentEditor,
 } from 'normativepdf';
-import { documentDate } from '../config.js';
+import { documentDate, PACKAGE_INFO } from '../config.js';
 import { name, stream } from './cos.js';
 import { pdfDateToIso, textOf } from './cos-read.js';
 import { buildXmpPacket, escapeXml, type XmpOptions } from './xmp-build.js';
@@ -164,6 +164,12 @@ function xmlUnescape(value: string | undefined): string | undefined {
   });
 }
 
+/** XMP の `xmp:CreatorTool` の値（文字参照を戻す）。無ければ `undefined` */
+export function xmpCreatorToolOf(xmp: string | null | undefined): string | undefined {
+  if (xmp === null || xmp === undefined) return undefined;
+  return xmlUnescape(/<xmp:CreatorTool>([^<]*)<\/xmp:CreatorTool>/.exec(xmp)?.[1]);
+}
+
 /**
  * XMP の `dc:title` の最初の項目（`rdf:Alt` の最初の `rdf:li`）を、文字参照を戻して返す。
  * 複数の言語の項目（ISO 32000-2 §14.3.3 の例は x-default・en・de の 3 つ）は最初の 1 つしか
@@ -201,6 +207,41 @@ export interface XmpInstructed {
   subject?: string;
   keywords?: string;
   creator?: string;
+  /**
+   * `pdf:Producer`。`set_metadata` の引数には無く、Info を XMP に移す経路が writer の名前を
+   * 渡す（SPEC-WRITER-OUTPUT-VERSION-008。Table 349 NOTE 6: PDF に変換した処理系）
+   */
+  producer?: string;
+}
+
+/** writer の名前（`pdf:Producer`・生成時の `xmp:CreatorTool` に書く値） */
+export const WRITER_NAME = `${PACKAGE_INFO.name}/${PACKAGE_INFO.version}`;
+
+/**
+ * SPEC-WRITER-OUTPUT-VERSION-008（#49）: Info を XMP に移すときに渡す値。
+ * `Creator`（元の文書を作った処理系。Table 349 NOTE 5）は値のまま `xmp:CreatorTool` に、
+ * `pdf:Producer`（PDF に変換した処理系。NOTE 6）は writer の名前にする。
+ * `inputProducer` は入力の Info の `Producer`（warnings に書くため）。
+ */
+export async function infoMoveValues(editor: PdfDocumentEditor): Promise<{
+  instructed: XmpInstructed;
+  inputProducer: string | undefined;
+}> {
+  const creator = await infoText(editor, 'Creator');
+  return {
+    instructed: { ...(creator !== undefined ? { creator } : {}), producer: WRITER_NAME },
+    inputProducer: await infoText(editor, 'Producer'),
+  };
+}
+
+/** 入力の `Producer` を writer の名前で置き換えたことを書く 1 文。置き換えていなければ `null` */
+export function producerReplacedNote(inputProducer: string | undefined): string | null {
+  if (inputProducer === undefined || inputProducer === WRITER_NAME) return null;
+  return (
+    `The Info entry Producer ("${inputProducer}") was replaced, not moved: pdf:Producer in XMP now ` +
+    `names this server (${WRITER_NAME}), because Producer is the tool that wrote this PDF ` +
+    '(ISO 32000-2 §14.3.3 Table 349).'
+  );
 }
 
 /** 書き手が自分で組み立てるので、既存の値をそのまま運ばないプロパティ */
@@ -236,6 +277,12 @@ const INSTRUCTABLE: ReadonlyArray<{
     uri: 'http://ns.adobe.com/pdf/1.3/',
     local: 'Keywords',
     key: 'keywords',
+  },
+  {
+    qname: 'pdf:Producer',
+    uri: 'http://ns.adobe.com/pdf/1.3/',
+    local: 'Producer',
+    key: 'producer',
   },
   {
     qname: 'xmp:CreatorTool',
@@ -398,9 +445,14 @@ export async function syncXmpWithInfo(
     keywords: carry.has('pdf:Keywords')
       ? undefined
       : await fromInfo('Keywords', instructed?.keywords),
+    // SPEC-WRITER-OUTPUT-VERSION-008（#49）: Info に Creator が無ければ書かない
+    // （writer の名前を書くと、元の文書を作った処理系が writer であるかのように読める）
     creatorTool: carry.has('xmp:CreatorTool')
       ? null
-      : (instructed?.creator ?? (await infoText(editor, 'Creator'))),
+      : (instructed?.creator ?? (await infoText(editor, 'Creator')) ?? null),
+    ...(!carry.has('pdf:Producer') && instructed?.producer !== undefined
+      ? { producer: instructed.producer }
+      : {}),
     metadataDate: carry.hadMetadataDate,
     omitLanguage: carry.has('dc:language'),
     extraDescriptions: carry.descriptions,
@@ -463,24 +515,34 @@ export async function declarePdfa(
   part: number,
   conformance: string | undefined,
   rev?: number,
+  /** Info を XMP に移す値（PDF/A-4 は Info を外す。SPEC-WRITER-OUTPUT-VERSION-008） */
+  instructed?: XmpInstructed,
 ): Promise<XmpSyncResult> {
   const rootRaw = dictGetRaw(editor.trailer(), 'Root');
   const catalog = rootRaw === undefined ? COS_NULL : await editor.resolve(rootRaw);
   const hasMetadata = catalog.kind === 'dict' && dictGetRaw(catalog, 'Metadata') !== undefined;
 
   if (hasMetadata) {
-    return syncXmpWithInfo(editor, {
+    return syncXmpWithInfo(
+      editor,
+      {
+        pdfaPart: part,
+        ...(conformance !== undefined ? { pdfaConformance: conformance } : {}),
+        ...(rev !== undefined ? { pdfaRev: rev } : {}),
+      },
+      instructed,
+    );
+  }
+
+  return createXmpFromInfo(
+    editor,
+    {
       pdfaPart: part,
       ...(conformance !== undefined ? { pdfaConformance: conformance } : {}),
       ...(rev !== undefined ? { pdfaRev: rev } : {}),
-    });
-  }
-
-  return createXmpFromInfo(editor, {
-    pdfaPart: part,
-    ...(conformance !== undefined ? { pdfaConformance: conformance } : {}),
-    ...(rev !== undefined ? { pdfaRev: rev } : {}),
-  });
+    },
+    instructed,
+  );
 }
 
 /**
@@ -517,9 +579,9 @@ export async function createXmpFromInfo(
     ...((await infoText('Author')) !== undefined ? { author: await infoText('Author') } : {}),
     ...((await infoText('Subject')) !== undefined ? { subject: await infoText('Subject') } : {}),
     ...((await infoText('Keywords')) !== undefined ? { keywords: await infoText('Keywords') } : {}),
-    ...((await infoText('Creator')) !== undefined
-      ? { creatorTool: await infoText('Creator') }
-      : {}),
+    // SPEC-WRITER-OUTPUT-VERSION-008（#49）: Creator が無ければ xmp:CreatorTool を書かない
+    creatorTool: (await infoText('Creator')) ?? null,
+    ...(instructed.producer !== undefined ? { producer: instructed.producer } : {}),
     ...(lang !== undefined ? { lang } : {}),
     ...extra,
     // W-6: 既存 PDF に XMP を新設する経路。作成日時は Info の /CreationDate から引き継ぐ

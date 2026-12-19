@@ -24,7 +24,13 @@ import { appendOpened } from './incremental-append.js';
 import { infoKeys, removeInfoEntriesExcept, setInfoEntries } from './info-dict.js';
 import { saveOpened } from './output-edited.js';
 import { readXmpDeclarations } from './pdfa-cos.js';
-import { createXmpFromInfo, syncXmpWithInfo, type XmpInstructed } from './xmp-cos.js';
+import {
+  createXmpFromInfo,
+  infoMoveValues,
+  producerReplacedNote,
+  syncXmpWithInfo,
+  type XmpInstructed,
+} from './xmp-cos.js';
 
 export async function setMetadata(args: SetMetadataArgs): Promise<EditResult> {
   const opened = await openForEdit(args.inputPath, args);
@@ -75,7 +81,12 @@ export async function setMetadata(args: SetMetadataArgs): Promise<EditResult> {
           ...(args.tdmPolicy !== undefined ? { tdmPolicy: args.tdmPolicy } : {}),
         }
       : undefined;
-  const sync = await syncXmpWithInfo(opened.editor, tdm, instructed);
+  // SPEC-WRITER-OUTPUT-VERSION-008（#49）: PDF/UA-2 では Info を XMP に移して除くので、
+  // Creator は値のまま、pdf:Producer は writer の名前にする。渡された creator が優先する
+  const move = ua2 ? await infoMoveValues(opened.editor) : undefined;
+  const xmpInstructed: XmpInstructed =
+    move !== undefined ? { ...move.instructed, ...instructed } : instructed;
+  const sync = await syncXmpWithInfo(opened.editor, tdm, xmpInstructed);
   const warnings = [...sync.warnings];
   if (sync.updated) {
     warnings.push(
@@ -85,7 +96,7 @@ export async function setMetadata(args: SetMetadataArgs): Promise<EditResult> {
   } else if (sync.warnings.length === 0 && (tdm !== undefined || pdf20)) {
     // Info は上で更新済みなので、ここから引き継げば args と既存の値の両方が XMP に載る。
     // PDF 2.0 では Info に書かなかった値を instructed で渡す
-    await createXmpFromInfo(opened.editor, tdm ?? {}, instructed);
+    await createXmpFromInfo(opened.editor, tdm ?? {}, xmpInstructed);
     warnings.push(
       tdm !== undefined
         ? 'The document had no XMP metadata (/Metadata); one was created to carry the TDMRep ' +
@@ -97,13 +108,19 @@ export async function setMetadata(args: SetMetadataArgs): Promise<EditResult> {
 
   if (ua2) {
     const removed = await removeInfoEntriesExcept(opened.editor, ['CreationDate', 'ModDate']);
-    if (removed.length > 0) {
+    // Producer は値を移していない（置き換えた）ので、移した項目には数えない
+    const moved = removed.filter((key) => key !== 'Producer');
+    if (moved.length > 0) {
       warnings.push(
         `The document declares PDF/UA-2, which should not contain features deprecated in PDF 2.0 ` +
-          `(ISO 14289-2 §6.2). The Info entries ${removed.join(', ')} were moved to XMP and ` +
-          'removed from the Info dictionary (ISO 32000-2 §14.3.3).',
+          `(ISO 14289-2 §6.2). The Info entries ${moved.join(', ')} were moved to XMP with their ` +
+          'values and removed from the Info dictionary (ISO 32000-2 §14.3.3).',
       );
     }
+    const producerNote = removed.includes('Producer')
+      ? producerReplacedNote(move?.inputProducer)
+      : null;
+    if (producerNote !== null) warnings.push(producerNote);
   }
 
   const result = preserve ? await appendOpened(opened, args) : await saveOpened(opened, args);

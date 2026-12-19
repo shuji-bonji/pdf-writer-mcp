@@ -44,7 +44,14 @@ import { textOf } from './cos-read.js';
 import { setInfoEntries } from './info-dict.js';
 import { PDFUA2_REV, readXmpDeclarations } from './pdfa-cos.js';
 import { PDF20_NAMESPACE } from './struct-tree.js';
-import { infoCreationDateIso, writeXmpMetadata, xmpTitleOf } from './xmp-cos.js';
+import {
+  infoCreationDateIso,
+  producerReplacedNote,
+  WRITER_NAME,
+  writeXmpMetadata,
+  xmpCreatorToolOf,
+  xmpTitleOf,
+} from './xmp-cos.js';
 
 export interface EnsureTaggedOptions {
   /** 文書タイトル（PDF/UA 7.1 で必須）。省略時は既存 Info の Title を使う */
@@ -368,7 +375,8 @@ async function applyDocumentRequirements(
     (uaPart === 1 || declared.pdfuaRev === PDFUA2_REV) &&
     (title === undefined || title === '' || declared.xmp.includes(xmlEscaped(title)));
   if (!xmpSame) {
-    await writeXmpRequirements(editor, opts, title, infoText, declared.xmp);
+    const producerNote = await writeXmpRequirements(editor, opts, title, infoText, declared.xmp);
+    if (producerNote !== null) outcome.warnings.push(producerNote);
     (declared.xmp === null ? outcome.addedRequirements : outcome.replacedRequirements).push(
       'XMP(pdfuaid:part, dc:title)',
     );
@@ -417,11 +425,18 @@ async function writeXmpRequirements(
   title: string | undefined,
   infoText: (key: string) => Promise<string | undefined>,
   inputXmp: string | null,
-): Promise<void> {
+): Promise<string | null> {
+  // SPEC-WRITER-OUTPUT-VERSION-008（#49）: xmp:CreatorTool は元の文書を作った処理系
+  // （Table 349 NOTE 5）。Info の Creator、無ければ入力の XMP の値を書き、どちらも無ければ書かない。
+  // PDF 2.0 の入力では pdf:Producer に writer の名前を書く（Info の Producer は warnings に書く）
+  const creatorTool = (await infoText('Creator')) ?? xmpCreatorToolOf(inputXmp) ?? null;
+  const pdf20 = Number.parseFloat(editor.base.version) >= 2;
   await writeXmpMetadata(editor, {
     // SPEC-WRITER-ENSURE-TAGGED-005（#47）: このツールが書くのは pdfuaid と dc:title。
     // 入力の PDF/A の宣言は値を変えずに残す（ensure_pdfa が pdfuaid を残すのと揃える）
     ...pdfaDeclarationOf(inputXmp),
+    creatorTool,
+    ...(pdf20 ? { producer: WRITER_NAME } : {}),
     ...(title !== undefined ? { title } : {}),
     ...((await infoText('Author')) !== undefined ? { author: await infoText('Author') } : {}),
     ...((await infoText('Subject')) !== undefined ? { subject: await infoText('Subject') } : {}),
@@ -434,6 +449,7 @@ async function writeXmpRequirements(
       ? { createDate: await infoCreationDateIso(editor) }
       : {}),
   });
+  return pdf20 ? producerReplacedNote(await infoText('Producer')) : null;
 }
 
 /** PDF/UA-1 の器に載せる。既にタグ付きなら構造木は温存し、欠落した文書要件のみ補う。 */

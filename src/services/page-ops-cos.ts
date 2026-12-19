@@ -40,7 +40,12 @@ import { droppedLinksWarning, dropUnresolvedNamedLinks } from './named-links.js'
 import { saveRawBytes, touchModDate } from './output-edited.js';
 import { ensureFileIdentifier } from './pdfa-cos.js';
 import { countByteRanges, rewrittenWarnings } from './signature-scan.js';
-import { createXmpFromInfo, syncXmpWithInfo } from './xmp-cos.js';
+import {
+  createXmpFromInfo,
+  infoMoveValues,
+  producerReplacedNote,
+  syncXmpWithInfo,
+} from './xmp-cos.js';
 
 /** 基本メタデータを src から dst へ引き継ぐ（ページの複写は文書情報を運ばない） */
 async function copyDocumentInfo(from: PdfDocumentEditor, to: PdfDocumentEditor): Promise<void> {
@@ -230,14 +235,15 @@ export async function mergePdfs(
   // pdfVersion "2.0" は明示した変換。PDF 2.0 の書き方にする（§14.3.3: Info の文書メタデータは
   // CreationDate・ModDate 以外が非推奨。値は XMP に移す）。trailer /ID は save が書く
   if (opts.pdfVersion === '2.0') {
-    const moved = await moveInfoToXmp(to);
+    const { moved, producerNote } = await moveInfoToXmp(to);
     const raised = versions.filter((v) => !isPdf20(v));
     if (raised.length > 0) {
       carryWarnings.push(
         `merge_pdfs: converted to PDF 2.0 as requested (inputs were ${[...new Set(versions)].join(', ')}).` +
           (moved.length > 0
-            ? ` The Info entries ${moved.join(', ')} were moved to XMP (ISO 32000-2 §14.3.3).`
-            : ''),
+            ? ` The Info entries ${moved.join(', ')} were moved to XMP with their values (ISO 32000-2 §14.3.3).`
+            : '') +
+          (producerNote !== null ? ` ${producerNote}` : ''),
       );
     }
   }
@@ -262,12 +268,22 @@ async function identifyIfPdf20(to: PdfDocumentEditor): Promise<void> {
  * Info の `CreationDate`・`ModDate` 以外の値を XMP に移し、Info から除く。移した鍵を返す。
  * XMP があれば `syncXmpWithInfo`（既存の値を運び、無い値を Info から補う）、無ければ作る。
  */
-async function moveInfoToXmp(editor: PdfDocumentEditor): Promise<string[]> {
+async function moveInfoToXmp(
+  editor: PdfDocumentEditor,
+): Promise<{ moved: string[]; producerNote: string | null }> {
   const keys = (await infoKeys(editor)).filter((k) => k !== 'CreationDate' && k !== 'ModDate');
-  if (keys.length === 0) return [];
-  const synced = await syncXmpWithInfo(editor);
-  if (!synced.updated) await createXmpFromInfo(editor, {});
-  return removeInfoEntriesExcept(editor, ['CreationDate', 'ModDate']);
+  if (keys.length === 0) return { moved: [], producerNote: null };
+  // SPEC-WRITER-OUTPUT-VERSION-008（#49）: Creator は値のまま xmp:CreatorTool に、
+  // pdf:Producer は writer の名前にする（入力の Producer は warnings に書く）
+  const { instructed, inputProducer } = await infoMoveValues(editor);
+  const synced = await syncXmpWithInfo(editor, undefined, instructed);
+  if (!synced.updated) await createXmpFromInfo(editor, {}, instructed);
+  const removed = await removeInfoEntriesExcept(editor, ['CreationDate', 'ModDate']);
+  return {
+    // Producer は値を移していない（置き換えた）ので、移した項目には数えない
+    moved: removed.filter((key) => key !== 'Producer'),
+    producerNote: removed.includes('Producer') ? producerReplacedNote(inputProducer) : null,
+  };
 }
 
 export async function extractPages(

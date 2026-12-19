@@ -9,6 +9,9 @@ Added `SPEC-WRITER-ENSURE-TAGGED-005`. OpenSpec change `ensure-tagged-keeps-pdfa
 Added `SPEC-WRITER-ENSURE-PDFA-005` and `-006`. OpenSpec change `ensure-pdfa-4f-and-added`
 (#48, spec PR #72).
 
+Added `SPEC-WRITER-OUTPUT-VERSION-008`. OpenSpec change `info-to-xmp-keeps-values`
+(#49, spec PR #74).
+
 ### Fixed
 
 - **`ensure_tagged` dropped the PDF/A declaration from the XMP** (#47).
@@ -44,6 +47,20 @@ Added `SPEC-WRITER-ENSURE-PDFA-005` and `-006`. OpenSpec change `ensure-pdfa-4f-
     dictionary for `/ModDate` that the PDF/A-4 step then removes; both were counted as added.
   - Now the `pdfaid` item is listed only when the input's `pdfaid` part, conformance or rev
     differs from what is written, and the Info item only when the input had an Info dictionary.
+- **Moving Info to XMP lost the input's `Creator`** (#49).
+  - Symptom: `merge_pdfs` with `pdfVersion: "2.0"` on a PDF 1.7 whose Info had
+    `Creator: Acme Word 10` and `Producer: Acme PDF Exporter 2.1`, merged with a PDF 2.0 made by
+    `create_text_pdf`, gave `xmp:CreatorTool` and `pdf:Producer` both set to the writer's name,
+    while the warning said "The Info entries Title, Creator, Producer were moved to XMP".
+  - Cause: the XMP carried from the second input already had the writer's `xmp:CreatorTool` and
+    `pdf:Producer`, and carried values won over the Info values being moved. With no XMP and no
+    `Creator`, the packet builder filled `xmp:CreatorTool` with the writer's name.
+  - Now, when Info entries move to XMP (`merge_pdfs` with `pdfVersion`, `ensure_pdfa` with
+    PDF/A-4, `set_metadata` on PDF/UA-2, `ensure_tagged` on PDF 2.0), `Creator` goes to
+    `xmp:CreatorTool` as it was, and no `xmp:CreatorTool` is written when there is no `Creator`.
+    `pdf:Producer` names the writer (ISO 32000-2 §14.3.3 Table 349 NOTE 5, NOTE 6), and the
+    warnings list the moved entries apart from the replaced `Producer`, giving its old value.
+    A `creator` passed to `set_metadata` still wins. The create tools are unchanged.
 
 ## [0.37.1] - 2026-12-18
 

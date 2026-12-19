@@ -84,7 +84,7 @@ veraPDF 1.30.0（`pdfua-2`、1,728 規則）で、生成 3 ツールの出力、
 編集の出力は入力の版のままです。版を変えるのは明示した変換だけで、`ensure_pdfa` の `flavour: "pdfa-4"`・`"pdfa-4f"`（PDF 2.0 にします）と、`merge_pdfs` の `pdfVersion` です。版を下げることはしません。
 
 - 出力の版や、ファイルが宣言している規格の shall に反するものは `INVALID_ARGUMENT` で断ります。エラーの文に入力の版と宣言を書き、`next_actions` で合う呼び方を示します。例: PDF 2.0 と PDF 1.x の入力を `pdfVersion` なしで渡した `merge_pdfs`、PDF 2.0 の入力への `ensure_pdfa(flavour: "pdfa-3b")`（PDF/A-3 はヘッダーが `%PDF-1.n` でなければなりません）。
-- 出力の版で非推奨の書き方は、その版の書き方で書きます。PDF 2.0 の入力への `set_metadata` は XMP に書き、Info に項目を足しません（ISO 32000-2 §14.3.3）。PDF/UA-2 の入力では、既存の Info の項目を XMP に移してから消します（ISO 14289-2 §6.2）。
+- 出力の版で非推奨の書き方は、その版の書き方で書きます。PDF 2.0 の入力への `set_metadata` は XMP に書き、Info に項目を足しません（ISO 32000-2 §14.3.3）。PDF/UA-2 の入力では、既存の Info の項目を XMP に移してから消します（ISO 14289-2 §6.2）。Info の項目を XMP に移すとき（`merge_pdfs` の `pdfVersion: "2.0"`、`ensure_pdfa` の PDF/A-4、PDF/UA-2 への `set_metadata`、PDF 2.0 への `ensure_tagged`）は、`Creator` の値をそのまま `xmp:CreatorTool` に移し（入力に `Creator` が無ければ `xmp:CreatorTool` を書きません）、`pdf:Producer` にはこのサーバーの名前を書きます。入力の `Producer` の値は `warnings` に書きます（ISO 32000-2 §14.3.3 Table 349）。
 - 規格が許す混在は書いて、結果で伝えます。PDF/UA-2 のファイルに `add_annotation`・`tag_form_fields` が足す構造要素には `/NS` が無く、PDF 1.7 の名前空間に入ります（§8.2.4 は許します）。そのことを `warnings` に書きます。
 
 どのツールの結果にも、書いたファイルから読み戻した `output` があります。

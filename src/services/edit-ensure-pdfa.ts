@@ -30,7 +30,7 @@ import {
   readXmpDeclarations,
   stripInfoForPdfa4,
 } from './pdfa-cos.js';
-import { declarePdfa } from './xmp-cos.js';
+import { declarePdfa, infoMoveValues, producerReplacedNote } from './xmp-cos.js';
 
 export async function ensurePdfa(args: EnsurePdfaArgs): Promise<EnsurePdfaResult> {
   const flavour = args.flavour ?? 'pdfa-3b';
@@ -143,9 +143,14 @@ export async function ensurePdfa(args: EnsurePdfaArgs): Promise<EnsurePdfaResult
 
   // -4 は conformance level を持たない。level の代わりに rev（版の年）を名乗り、
   // variant（-4f）だけが pdfaid:conformance を使う
+  // SPEC-WRITER-OUTPUT-VERSION-008（#49）: PDF/A-4 は Info を外す（6.1.3-4）ので、Info の値は
+  // XMP に移す。Creator は値のまま、pdf:Producer は writer の名前にする
+  const move = isPdfa4 ? await infoMoveValues(opened.editor) : undefined;
   const xmp = isPdfa4
-    ? await declarePdfa(opened.editor, 4, pdfa4Variant, PDFA4_REV)
+    ? await declarePdfa(opened.editor, 4, pdfa4Variant, PDFA4_REV, move?.instructed)
     : await declarePdfa(opened.editor, 3, 'B', undefined);
+  const producerNote = producerReplacedNote(move?.inputProducer);
+  if (producerNote !== null) warnings.push(producerNote);
   // SPEC-WRITER-ENSURE-PDFA-006（#48）: 入力の pdfaid が書く値とすべて同じなら「足した」に当たらない
   const targetPart = isPdfa4 ? 4 : 3;
   const targetConformance = isPdfa4 ? (pdfa4Variant ?? null) : 'B';
