@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.38.0] - 2026-12-19
 
 Added `SPEC-WRITER-ENSURE-TAGGED-005`. OpenSpec change `ensure-tagged-keeps-pdfaid` (#47, spec PR #71).
 
