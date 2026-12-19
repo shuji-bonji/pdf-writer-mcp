@@ -232,19 +232,23 @@ export async function readXmpDeclarations(editor: PdfDocumentEditor): Promise<{
   pdfa: PdfaDeclaration | null;
   pdfuaPart: number | null;
   pdfuaRev: number | null;
+  /** `pdfaid:rev`（PDF/A-4 の版の年）。`pdfa` には入れない（応答の `previousDeclaration` の形を変えない） */
+  pdfaRev: number | null;
   xmp: string | null;
 }> {
   const xmp = await readXmpPacket(editor);
-  if (xmp === null) return { pdfa: null, pdfuaPart: null, pdfuaRev: null, xmp };
+  if (xmp === null) return { pdfa: null, pdfuaPart: null, pdfuaRev: null, pdfaRev: null, xmp };
   const part = Number.parseInt(xmpProperty(xmp, 'pdfaid:part') ?? '', 10);
   const uaPart = Number.parseInt(xmpProperty(xmp, 'pdfuaid:part') ?? '', 10);
   const uaRev = Number.parseInt(xmpProperty(xmp, 'pdfuaid:rev') ?? '', 10);
+  const aRev = Number.parseInt(xmpProperty(xmp, 'pdfaid:rev') ?? '', 10);
   return {
     pdfa: Number.isNaN(part)
       ? null
       : { part, conformance: xmpProperty(xmp, 'pdfaid:conformance') || null },
     pdfuaPart: Number.isNaN(uaPart) ? null : uaPart,
     pdfuaRev: Number.isNaN(uaRev) ? null : uaRev,
+    pdfaRev: Number.isNaN(aRev) ? null : aRev,
     xmp,
   };
 }

@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 Added `SPEC-WRITER-ENSURE-TAGGED-005`. OpenSpec change `ensure-tagged-keeps-pdfaid` (#47, spec PR #71).
 
+Added `SPEC-WRITER-ENSURE-PDFA-005` and `-006`. OpenSpec change `ensure-pdfa-4f-and-added`
+(#48, spec PR #72).
+
 ### Fixed
 
 - **`ensure_tagged` dropped the PDF/A declaration from the XMP** (#47).
@@ -24,6 +27,23 @@ Added `SPEC-WRITER-ENSURE-TAGGED-005`. OpenSpec change `ensure-tagged-keeps-pdfa
     requirements is not checked here; measure the output with veraPDF.
   - Why it was not caught: the tests of `ensure_tagged` started from files without a PDF/A
     declaration, and the response's `declares` reads the output, so it looked consistent.
+- **`pdfa-4f` on a document with no embedded file gave no `declarationRisks`** (#48).
+  - Symptom: `ensure_pdfa` with `flavour: "pdfa-4f"` on the output of `create_text_pdf` returned
+    `declares.pdfa: "4f"` and only `FONT_NOT_EMBEDDED` in `declarationRisks`. veraPDF 1.30.0
+    fails such a file on `ISO 19005-4:2020 6.9-5` (the `EmbeddedFiles` key is required).
+  - Now `declarationRisks` holds `code: "NO_EMBEDDED_FILE"` with
+    `measuredRuleId: "ISO 19005-4:2020 6.9-5"` when the catalog's `/Names /EmbeddedFiles` is
+    missing or empty, and `warnings` say so in one line. The declaration is still written, as
+    with `FONT_NOT_EMBEDDED`. `pdfa-4` and `pdfa-3b` are not affected.
+  - The ISO 19005-4 text is not in the pdf-spec-mcp corpus; the basis is the veraPDF rule.
+- **A second `ensure_pdfa` listed requirements it did not add** (#48).
+  - Symptom: `ensure_pdfa` (`pdfa-4`) on a file that already declared `pdfaid:part` 4 listed
+    `XMP pdfaid (part 4, rev 2020)` and `removed the Info dictionary (PDF/A-4 6.1.3-4)` in
+    `addedRequirements`.
+  - Cause: the XMP is always rewritten (for `xmp:MetadataDate`), and the save writes a new Info
+    dictionary for `/ModDate` that the PDF/A-4 step then removes; both were counted as added.
+  - Now the `pdfaid` item is listed only when the input's `pdfaid` part, conformance or rev
+    differs from what is written, and the Info item only when the input had an Info dictionary.
 
 ## [0.37.1] - 2026-12-18
 

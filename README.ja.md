@@ -166,7 +166,7 @@ XMP を書き直すツール（`set_metadata`・`ensure_pdfa`）は、渡され�
 > [!WARNING]
 > 本文・フォント・構造木には触らないため、**これは適合の保証ではありません**。宣言を書いたら測ること — pdf-verify-mcp の `validate_conformance(flavour: "pdfa-3b")` で確認してください。電帳法の検体で実測: veraPDF **146/146 COMPLIANT**・PDF/UA-1 は **106/106** 維持・添付も生存。
 
-**v0.17.0 から、書いた宣言が「測ると落ちる」と既に分かっている場合は `declarationRisks` に構造化して返します。** 現在報告するのは `FONT_NOT_EMBEDDED` の 1 種で、PDF/A は全フォントの埋め込みを要求する一方 `ensure_pdfa` はフォントを埋め込まないため、標準 14 書体で描かれた文書は文書レベルの構造がどれだけ正しくても検証で落ちます。**宣言そのものは書きます**（判定を下すのは veraPDF の役目）が、呼び出し側は警告文を読まずに分岐できます。
+**v0.17.0 から、書いた宣言が「測ると落ちる」と既に分かっている場合は `declarationRisks` に構造化して返します。** 報告するのは 2 種です。`FONT_NOT_EMBEDDED` は、PDF/A は全フォントの埋め込みを要求する一方 `ensure_pdfa` はフォントを埋め込まないため、標準 14 書体で描かれた文書は文書レベルの構造がどれだけ正しくても検証で落ちることを示します。`NO_EMBEDDED_FILE` は、埋め込みファイルの無い文書に `flavour: "pdfa-4f"` を指定したことを示します（veraPDF は `ISO 19005-4:2020 6.9-5` で落とします）。`pdfa-4` を使うか、先に `attach_file` でファイルを添付してください。**宣言そのものは書きます**（判定を下すのは veraPDF の役目）が、呼び出し側は警告文を読まずに分岐できます。`addedRequirements` には、その呼び出しで足したものと変えたものだけを挙げます。同じ flavour で `ensure_pdfa` をもう一度呼んでも、`pdfaid` と Info 辞書は挙げません。
 
 **v0.24.0 から、応答の `wasDeclared` を `previousDeclaration` に置き換えました（破壊的変更）。** 入力がすでに名乗っていた PDF/A を `{ part, conformance }` で、無ければ `null` で返します。`wasDeclared`（真偽値）は、前の宣言が求めた flavour と同じだったかを分けていませんでした。
 

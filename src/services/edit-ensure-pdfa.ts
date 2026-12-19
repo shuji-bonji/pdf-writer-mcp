@@ -18,6 +18,7 @@ import type {
   PdfaDeclarationRisk,
 } from '../types/index.js';
 import { logger } from '../utils/logger.js';
+import { listEmbeddedFiles } from './attachment-cos.js';
 import { assertDocMdpAllows } from './doc-mdp.js';
 import { openForEdit } from './edit-open.js';
 import { findNonEmbeddedFonts } from './font-read.js';
@@ -129,6 +130,10 @@ export async function ensurePdfa(args: EnsurePdfaArgs): Promise<EnsurePdfaResult
   // SPEC-WRITER-ENSURE-PDFA-002（#11・F-31）: 0.23.x の wasDeclared（真偽値）は、
   // 求めた flavour と同じ宣言だったのかを分けていなかった。宣言そのものを返す
   const previousDeclaration = declared.pdfa;
+  // SPEC-WRITER-ENSURE-PDFA-006（#48）: 入力にもともと Info 辞書があったか。保存の手前で
+  // `/ModDate` を書くために Info が作られることがあるので、開いた時点で読んでおく
+  const infoRaw = opened.editor.trailer().entries.get('Info');
+  const inputHadInfo = infoRaw !== undefined && infoRaw.kind !== 'null';
   const addedRequirements: string[] = [];
   const warnings: string[] = [];
 
@@ -141,7 +146,16 @@ export async function ensurePdfa(args: EnsurePdfaArgs): Promise<EnsurePdfaResult
   const xmp = isPdfa4
     ? await declarePdfa(opened.editor, 4, pdfa4Variant, PDFA4_REV)
     : await declarePdfa(opened.editor, 3, 'B', undefined);
-  if (xmp.updated) {
+  // SPEC-WRITER-ENSURE-PDFA-006（#48）: 入力の pdfaid が書く値とすべて同じなら「足した」に当たらない
+  const targetPart = isPdfa4 ? 4 : 3;
+  const targetConformance = isPdfa4 ? (pdfa4Variant ?? null) : 'B';
+  const targetRev = isPdfa4 ? PDFA4_REV : null;
+  const sameDeclaration =
+    declared.pdfa !== null &&
+    declared.pdfa.part === targetPart &&
+    (declared.pdfa.conformance?.toUpperCase() ?? null) === targetConformance &&
+    declared.pdfaRev === targetRev;
+  if (xmp.updated && !sameDeclaration) {
     addedRequirements.push(
       isPdfa4
         ? `XMP pdfaid (part 4${pdfa4Variant ? `, conformance ${pdfa4Variant}` : ''}, rev ${PDFA4_REV})`
@@ -185,6 +199,25 @@ export async function ensurePdfa(args: EnsurePdfaArgs): Promise<EnsurePdfaResult
     );
   }
 
+  // SPEC-WRITER-ENSURE-PDFA-005（#48）: PDF/A-4f は埋め込みファイルを持つことを求める
+  // （veraPDF 1.30.0 の ISO 19005-4:2020 6.9-5 が `/EmbeddedFiles` の無い文書を落とす実測）。
+  // FONT_NOT_EMBEDDED と同じく、宣言は書いて名指しする
+  if (pdfa4Variant === 'F' && (await listEmbeddedFiles(opened.editor)).length === 0) {
+    declarationRisks.push({
+      code: 'NO_EMBEDDED_FILE',
+      detail:
+        'The input has no embedded file (/Names /EmbeddedFiles is missing or empty), so this ' +
+        'PDF/A-4f claim will fail validation: PDF/A-4f is for documents that carry embedded ' +
+        'files. Call again with flavour "pdfa-4" if the document has no attachment, or add the ' +
+        'file with attach_file first and then call ensure_pdfa with flavour "pdfa-4f".',
+      affected: [],
+      measuredRuleId: 'ISO 19005-4:2020 6.9-5',
+    });
+    warnings.push(
+      'Known to fail: PDF/A-4f without an embedded file (ISO 19005-4:2020 6.9-5, see declarationRisks).',
+    );
+  }
+
   logger.info(
     'Editor',
     `Applied ${label} document requirements (${addedRequirements.length} item(s))`,
@@ -198,7 +231,8 @@ export async function ensurePdfa(args: EnsurePdfaArgs): Promise<EnsurePdfaResult
           ? {
               beforeSave: async (editor) => {
                 const note = await stripInfoForPdfa4(editor);
-                if (note) addedRequirements.push(note);
+                // 入力に Info が無かったなら、外したのは保存の手前で作られたものだけ（006）
+                if (note && inputHadInfo) addedRequirements.push(note);
               },
             }
           : {}),

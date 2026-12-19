@@ -405,7 +405,7 @@ export interface EnsurePdfaArgs extends CommonEditOptions, PreservableEditOption
  * ここは**観測**であって判定ではない（判定は veraPDF が下す）。
  */
 export interface PdfaDeclarationRisk {
-  code: 'FONT_NOT_EMBEDDED';
+  code: 'FONT_NOT_EMBEDDED' | 'NO_EMBEDDED_FILE';
   /** 人間向けの説明 */
   detail: string;
   /** 該当した対象（フォント名など） */
