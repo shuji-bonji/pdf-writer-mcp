@@ -98,6 +98,13 @@ function breakLongToken(
  *
  * 幅は `TextMetrics`（`metrics.ts`）に訊く。`PDFFont` はこの型を構造的に満たすので
  * 呼び出し側は今までどおりフォントを渡せるが、**この関数が pdf-lib を知ることはもう無い**。
+ *
+ * **行の末尾の語の区切り**（SPEC-WRITER-WORD-BREAKS-001・002、#50）: ISO 32000-2 §14.8.2.6.2 は、
+ * 語の区切りが表示文字列の末尾に当たる場合も、語を分ける文字が文字の並びに在ることを求める（shall）。
+ * そこで、空白の位置で折り返した行と、入力の改行の前の行（テキストの最後の行を除く）は、
+ * 末尾に SPACE（U+0020）を 1 つ持たせて返す。描いても見た目は変わらない（行末の空白は見えない）。
+ * 空白の無い位置での折り返し（日本語の文の途中・長すぎる語の強制分割）では足さない。
+ * 幅の判定は今までどおり（足した空白が幅を超えても、見えるものは何も変わらない）。
  */
 export function wrapText(
   text: string,
@@ -106,7 +113,8 @@ export function wrapText(
   maxWidth: number,
 ): string[] {
   const out: string[] = [];
-  for (const rawLine of text.split('\n')) {
+  const rawLines = text.split('\n');
+  for (const [index, rawLine] of rawLines.entries()) {
     if (rawLine.trim() === '') {
       out.push('');
       continue;
@@ -117,19 +125,23 @@ export function wrapText(
       if (tk === ' ' && line === '') continue; // 行頭空白は捨てる
       const candidate = line + tk;
       if (line !== '' && metrics.widthOfTextAtSize(candidate, size) > maxWidth) {
-        out.push(line.replace(/\s+$/, ''));
+        // 空白の位置で折った（行が空白で終わるか、溢れたのが空白）なら、空白を 1 つ残す（001）
+        const atSpace = /\s$/.test(line) || tk === ' ';
+        out.push(line.replace(/\s+$/, '') + (atSpace ? ' ' : ''));
         line = tk === ' ' ? '' : tk;
       } else {
         line = candidate;
       }
-      // 単一トークンだけで既に幅超過 → 強制分割
+      // 単一トークンだけで既に幅超過 → 強制分割（語の途中なので空白は足さない）
       if (line !== '' && metrics.widthOfTextAtSize(line, size) > maxWidth) {
         const parts = breakLongToken(line, metrics, size, maxWidth);
         for (let i = 0; i < parts.length - 1; i++) out.push(parts[i]);
         line = parts[parts.length - 1] ?? '';
       }
     }
-    out.push(line.replace(/\s+$/, ''));
+    // 入力の改行の前の行は、語を分ける SPACE で終える（002）。テキストの最後の行は足さない
+    const last = index === rawLines.length - 1;
+    out.push(line.replace(/\s+$/, '') + (last ? '' : ' '));
   }
   return out;
 }

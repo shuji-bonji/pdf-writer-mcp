@@ -42,7 +42,8 @@ describe('wrapText', () => {
 
   it('preserves explicit newlines and blank lines', () => {
     const lines = wrapText('a\n\nb', font, 12, 500);
-    expect(lines).toEqual(['a', '', 'b']);
+    // 入力の改行の前の行は SPACE で終わる（SPEC-WRITER-WORD-BREAKS-002）
+    expect(lines).toEqual(['a ', '', 'b']);
   });
 
   it('wraps long text into multiple lines', () => {
@@ -50,7 +51,8 @@ describe('wrapText', () => {
     const lines = wrapText(long, font, 12, 100);
     expect(lines.length).toBeGreaterThan(1);
     for (const line of lines) {
-      expect(font.widthOfTextAtSize(line, 12)).toBeLessThanOrEqual(100 + 1e-6);
+      // 末尾の語の区切り（SPEC-WRITER-WORD-BREAKS-001）は見えないので幅に数えない
+      expect(font.widthOfTextAtSize(line.trimEnd(), 12)).toBeLessThanOrEqual(100 + 1e-6);
     }
   });
 

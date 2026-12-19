@@ -369,6 +369,8 @@ Set the `SOURCE_DATE_EPOCH` environment variable (UNIX seconds, per the [reprodu
 
 Generated PDFs are selectable, copyable, searchable, and screen-reader accessible: a ToUnicode CMap (§9.10.3) is written even for embedded subset fonts. This is covered by regression tests (`extract.test.ts`, `render.test.ts`).
 
+Lines keep their word breaks in the text itself (ISO 32000-2 §14.8.2.6.2): a line wrapped at a space ends with that space, and a line ended by a newline in the input ends with a SPACE (U+0020), except the last line of a paragraph. Wrapping inside Japanese text, where there is no space, adds none. The trailing space is not visible, so the pages look the same.
+
 > [!NOTE]
 > Output from v0.13.x and earlier could make poppler-based viewers print `Mismatch between font type and embedded font file`. That was a symptom of a real conformance defect (W-2: CFF fonts embedded via `FontFile2`), **fixed in v0.14.0** — current output produces no such warning.
 

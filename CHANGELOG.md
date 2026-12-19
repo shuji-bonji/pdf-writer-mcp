@@ -12,6 +12,9 @@ Added `SPEC-WRITER-ENSURE-PDFA-005` and `-006`. OpenSpec change `ensure-pdfa-4f-
 Added `SPEC-WRITER-OUTPUT-VERSION-008`. OpenSpec change `info-to-xmp-keeps-values`
 (#49, spec PR #74).
 
+Added `SPEC-WRITER-WORD-BREAKS-001` and `-002`. OpenSpec change `tagged-line-word-breaks`
+(#50, spec PR #75).
+
 ### Fixed
 
 - **`ensure_tagged` dropped the PDF/A declaration from the XMP** (#47).
@@ -61,6 +64,21 @@ Added `SPEC-WRITER-OUTPUT-VERSION-008`. OpenSpec change `info-to-xmp-keeps-value
     `pdf:Producer` names the writer (ISO 32000-2 §14.3.3 Table 349 NOTE 5, NOTE 6), and the
     warnings list the moved entries apart from the replaced `Producer`, giving its old value.
     A `creator` passed to `set_metadata` still wins. The create tools are unchanged.
+- **Lines in one structure element had no word break between them** (#50).
+  - Symptom: `create_text_pdf` with `tagged: true` and the three lines `Line one ends here` /
+    `Second line starts` / `Third line` put three show strings in one `P` with no space at the end
+    of any line, and a long line wrapped at a space lost that space (`…word12` + `word13 …`).
+    A Japanese invoice read back as "…株式会社請求先: …".
+  - Cause: `wrapText` trimmed the whitespace at every line end, and the newline of the input
+    became nothing in the text.
+  - Now a line wrapped at a space keeps one SPACE at its end, and a line ended by an input newline
+    ends with SPACE (U+0020), except the last line of the text (ISO 32000-2 §14.8.2.6.2). Wrapping
+    where there is no space (inside Japanese text, or splitting a token that is too long) adds
+    nothing. This applies to all three create tools (paragraphs, table cells, code blocks) and to
+    untagged output too. The pages render the same (checked with `pdftoppm`).
+  - Why it was not caught: the extraction tests looked for a whole sentence on one line, and
+    pdf.js, which pdf-reader-mcp uses, returns each line as its own item and drops its
+    trailing whitespace (measured 2026-12-19), so reading the output back looked right.
 
 ## [0.37.1] - 2026-12-18
 
