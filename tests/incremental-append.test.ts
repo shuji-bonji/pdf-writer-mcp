@@ -22,6 +22,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openForEdit } from '../src/services/edit-open.js';
 import { appendOpened } from '../src/services/incremental-append.js';
 import { readPreviousSection } from '../src/services/xref-locate.js';
+import { withSignatureField } from './helpers/signature-field.js';
 
 let dir: string;
 beforeAll(async () => {
@@ -39,7 +40,7 @@ const dc = (entries: Record<string, unknown>) =>
 const hx = (s: string) =>
   ({ kind: 'string', bytes: new Uint8Array(Buffer.from(s, 'latin1')), form: 'hex' }) as const;
 
-/** `/ID` と「署名らしく見える印」を持つ 1 ページの文書。`junk` で origin を作る */
+/** `/ID` と署名フィールドを持つ 1 ページの文書。`junk` で origin を作る */
 async function fixture(path: string, junk = 0): Promise<Uint8Array> {
   const body = writeCos(
     [
@@ -68,8 +69,8 @@ async function fixture(path: string, junk = 0): Promise<Uint8Array> {
     { version: '1.7' },
   );
   const parts = junk ? [Buffer.alloc(junk, 0x25), Buffer.from(body)] : [Buffer.from(body)];
-  parts.push(Buffer.from('\n% /ByteRange [0 0 0 0]\n', 'latin1'));
-  const bytes = Buffer.concat(parts);
+  // 署名フィールドの V にある署名辞書（SPEC-WRITER-COMMON-ERRORS-011）
+  const bytes = Buffer.from(await withSignatureField(Buffer.concat(parts)));
   await writeFile(path, bytes);
   return new Uint8Array(bytes);
 }

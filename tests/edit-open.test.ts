@@ -23,6 +23,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PdfWriterError } from '../src/errors.js';
 import { openForEdit } from '../src/services/edit-open.js';
 import { saveOpened } from '../src/services/output-edited.js';
+import { withSignatureField } from './helpers/signature-field.js';
 
 let dir: string;
 beforeAll(async () => {
@@ -204,11 +205,10 @@ describe('openForEdit — 鎖が切れた文書の回復', () => {
 });
 
 describe('openForEdit — 署名ガード', () => {
-  it('/ByteRange があれば SIGNED_PDF で断り、allowBreakingSignatures で通る', async () => {
+  it('署名フィールドの署名辞書があれば SIGNED_PDF で断り、allowBreakingSignatures で通る', async () => {
     const base = Buffer.from(minimalPdf());
-    const signedish = new Uint8Array(
-      Buffer.concat([base, Buffer.from('% /ByteRange [0 1 2 3]\n', 'latin1')]),
-    );
+    // 署名フィールドの V にある署名辞書（SPEC-WRITER-COMMON-ERRORS-011）
+    const signedish = await withSignatureField(base);
     const path = await tmpPdf('signedish.pdf', signedish);
     await expect(openForEdit(path, {})).rejects.toMatchObject({ code: 'SIGNED_PDF' });
     const opened = await openForEdit(path, { allowBreakingSignatures: true });

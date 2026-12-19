@@ -18,6 +18,7 @@ import { addAnnotation } from '../src/services/edit-annotation.js';
 import { tagFormFields } from '../src/services/edit-tag-form.js';
 import { handleCreateTextPdf } from '../src/tools/handlers.js';
 import type { EditResult, TagFormFieldsResult } from '../src/types/index.js';
+import { withSignatureField } from './helpers/signature-field.js';
 
 let dir: string;
 
@@ -29,8 +30,6 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const SIG_MARKER = Buffer.from('\n% fixture marker: /ByteRange [0 0 0 0]\n', 'latin1');
-
 /** タグ付き（ASCII・フォント非依存）+ 署名済みに見える PDF */
 async function makeTaggedSignedLooking(path: string): Promise<Uint8Array> {
   const tmp = join(dir, `t-${Math.random().toString(36).slice(2)}.pdf`);
@@ -41,7 +40,7 @@ async function makeTaggedSignedLooking(path: string): Promise<Uint8Array> {
     lang: 'en',
     outputPath: tmp,
   });
-  const bytes = Buffer.concat([Buffer.from(await readFile(tmp)), SIG_MARKER]);
+  const bytes = Buffer.from(await withSignatureField(await readFile(tmp)));
   await writeFile(path, bytes);
   return bytes;
 }
@@ -65,7 +64,7 @@ async function makeTaggedFormSignedLooking(path: string): Promise<Uint8Array> {
   name.addToPage(page, { x: 50, y: 500, width: 200, height: 24, font });
   const agree = form.createCheckBox('agree');
   agree.addToPage(page, { x: 50, y: 450, width: 16, height: 16 });
-  const bytes = Buffer.concat([Buffer.from(await doc.save()), SIG_MARKER]);
+  const bytes = Buffer.from(await withSignatureField(await doc.save()));
   await writeFile(path, bytes);
   return bytes;
 }
@@ -130,7 +129,8 @@ describe('tag_form_fields の preserveSignatures', () => {
       preserveSignatures: true,
     })) as TagFormFieldsResult;
     expect(result.incremental).toBe(true);
-    expect(result.taggedWidgets).toBe(2);
+    // 入力の 2 つのフィールドと、検体の署名フィールドのウィジェット（helpers/signature-field.ts）
+    expect(result.taggedWidgets).toBe(3);
 
     const out = await readFile(output);
     expect(Buffer.compare(out.subarray(0, original.length), Buffer.from(original))).toBe(0);
@@ -160,7 +160,10 @@ describe('tag_form_fields の preserveSignatures', () => {
     const sigField = doc.getForm().createTextField('sig.holder');
     sigField.acroField.dict.set(PDFName.of('FT'), PDFName.of('Sig'));
     sigField.acroField.dict.set(PDFName.of('V'), context.register(v));
-    await writeFile(input, await doc.save());
+    // pdf-lib の save は全体を書き直すので、元の署名辞書の /ByteRange はこのファイルの上で
+    // 合わなくなる（どれも合わない文書の preserveSignatures は 016 で先に断られる）。
+    // 書き直した後に、合う署名フィールドを付け直す
+    await writeFile(input, await withSignatureField(await doc.save({ useObjectStreams: false })));
 
     const err = await tagFormFields({
       inputPath: input,

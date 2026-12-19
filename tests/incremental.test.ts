@@ -24,6 +24,7 @@ import { addAnnotation } from '../src/services/edit-annotation.js';
 import { readPreviousSection } from '../src/services/xref-locate.js';
 import { handleAddAnnotation, handleCreateTextPdf } from '../src/tools/handlers.js';
 import type { AddAnnotationArgs, EditResult } from '../src/types/index.js';
+import { withSignatureField } from './helpers/signature-field.js';
 
 let dir: string;
 
@@ -52,10 +53,7 @@ async function makeSignedLookingPdf(
     page.node.set(PDFName.of('Annots'), doc.context.register(arr));
   }
   const saved = await doc.save({ useObjectStreams: opts.useObjectStreams });
-  const bytes = Buffer.concat([
-    Buffer.from(saved),
-    Buffer.from('\n% fixture marker: /ByteRange [0 0 0 0]\n', 'latin1'),
-  ]);
+  const bytes = await withSignatureField(saved);
   await writeFile(path, bytes);
   return bytes;
 }
@@ -325,11 +323,13 @@ describe('incremental — ヘッダがファイル先頭に無い PDF（B-22 の
   }
 
   it('原点を %PDF- から数え、追記後も先頭バイトが不変', async () => {
-    const plain = await makeSignedLookingPdf(join(dir, 'offset-base.pdf'), {
-      useObjectStreams: false,
-    });
+    const doc = await PDFDocument.create();
+    doc.addPage([400, 300]);
+    const unsigned = await doc.save({ useObjectStreams: false });
     const lead = '%!PS-Adobe-3.0 leading bytes before the header\n';
-    const shifted = withLeadingBytes(plain, lead);
+    // 署名は先頭のバイトを足した後に付ける。付けてからずらすと /ByteRange がこのファイルの上で
+    // 合わなくなり、preserveSignatures は断られる（SPEC-WRITER-COMMON-ERRORS-016）
+    const shifted = await withSignatureField(withLeadingBytes(unsigned, lead));
 
     const section = await readPreviousSection(shifted);
     expect(section.origin).toBe(lead.length);

@@ -128,7 +128,7 @@ export async function setMetadata(args: SetMetadataArgs): Promise<EditResult> {
   if (preserve) {
     logger.info(
       'Editor',
-      `Updated metadata via incremental update (+${result.bytes - opened.bytes.length} bytes); ` +
+      `Updated metadata via incremental update (+${result.bytes - opened.length} bytes); ` +
         'signatures preserved',
     );
   }

@@ -19,6 +19,7 @@ import {
   handleSplitPdf,
 } from '../src/tools/handlers.js';
 import type { EditResult, SplitResult } from '../src/types/index.js';
+import { withSignatureField } from './helpers/signature-field.js';
 
 let dir: string;
 
@@ -211,12 +212,9 @@ describe('signature guard', () => {
     const doc = await PDFDocument.create();
     doc.addPage([101, 200]);
     const bytes = await doc.save();
-    // 末尾コメント的に /ByteRange を付与（pdf-lib は末尾ゴミがあってもパース可能）
+    // 署名フィールドの V にある署名辞書（SPEC-WRITER-COMMON-ERRORS-011）
     const path = join(dir, 'signed-ish.pdf');
-    await writeFile(
-      path,
-      Buffer.concat([Buffer.from(bytes), Buffer.from('\n%/ByteRange [0 1 2 3]\n')]),
-    );
+    await writeFile(path, await withSignatureField(bytes));
 
     await expect(handleRotatePages({ inputPath: path, rotation: 90 })).rejects.toThrow(
       /signature dictionary/,
