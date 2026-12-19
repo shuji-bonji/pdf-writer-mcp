@@ -48,6 +48,7 @@ describe('先頭 2,033 文字に入れる文', () => {
       'No signing',
       'does not repair fonts',
       '"pdfa-4f", not "pdfa-4"',
+      'PDF/UA-2 can stand with PDF/A-4',
     ]) {
       expect(head, phrase).toContain(phrase);
     }

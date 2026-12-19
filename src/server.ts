@@ -31,8 +31,9 @@ Rules:
   - No signing. Editing a signed PDF breaks its signatures unless preserveSignatures: true (incremental update).
   - ensure_pdfa does not repair fonts, transparency, encryption or JavaScript.
   - A CSV or JSON attachment needs "pdfa-4f", not "pdfa-4".
+  - PDF/UA-2 can stand with PDF/A-4.
 
-Versions: an edit keeps the input's PDF version. Only ensure_pdfa "pdfa-4" / "pdfa-4f" (to 2.0) and merge_pdfs pdfVersion change it, never lowering it. A combination that would break a "shall" of the output's version or of a declared standard is refused with INVALID_ARGUMENT. Every result carries output: { pdfVersion, declares } read back from the file; a declaration is still only a claim, so measure it with pdf-verify-mcp. PDF 2.0 is opt-in on the create tools (pdfVersion: "2.0"); with tagged: true it declares PDF/UA-2, which can stand with PDF/A-4.
+Versions: an edit keeps the input's PDF version. Only ensure_pdfa "pdfa-4" / "pdfa-4f" (to 2.0) and merge_pdfs pdfVersion change it, never lowering it. A combination that would break a "shall" of the output's version or of a declared standard is refused with INVALID_ARGUMENT. Every result carries output: { pdfVersion, declares } read back from the file; a declaration is still only a claim, so measure it with pdf-verify-mcp. PDF 2.0 is opt-in on the create tools (pdfVersion: "2.0"); with tagged: true it declares PDF/UA-2.
 
 For what the specification requires, ask pdf-spec-mcp. For whether a file meets it, ask pdf-verify-mcp.`;
 

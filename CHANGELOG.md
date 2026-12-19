@@ -22,7 +22,7 @@ Added `SPEC-WRITER-WORD-BREAKS-001` and `-002`. OpenSpec change `tagged-line-wor
   The 0.37.1 `instructions` were 4,265 characters, and what came after the cut —
   PDF/UA-2 standing with PDF/A-4, CSV or JSON attachments needing `pdfa-4f`, no
   signing, what `ensure_pdfa` does not repair, `outputFile`, branch on `code` — never
-  reached the model. Those rules are now a list near the top; the whole text is 2,020
+  reached the model. Those rules are now a list near the top; the whole text is 2,029
   characters, and the rules still end before character 2,033 with the "NOT
   CONFIGURED" notice in front. The version principle (SPEC-WRITER-OUTPUT-VERSION-007)
   is still one paragraph.
