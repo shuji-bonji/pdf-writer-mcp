@@ -11,11 +11,15 @@
  * `pdfaid:part` + `pdfaid:conformance`（自称であって適合ではない）。
  */
 
-import { PdfDocumentEditor } from 'normativepdf';
+import { type ByteInput, PdfDocumentEditor } from 'normativepdf';
 import type { OutputDescription } from '../types/index.js';
 import { readXmpDeclarations } from './pdfa-cos.js';
 
-export async function describeOutput(bytes: Uint8Array): Promise<OutputDescription> {
+/**
+ * @param bytes 書いた後のバイト列。増分更新を範囲ごとに書いたときは、書いたファイルの読み口
+ *   （SPEC-WRITER-INCREMENTAL-UPDATE-001。全体を読まない）
+ */
+export async function describeOutput(bytes: ByteInput): Promise<OutputDescription> {
   const editor = await PdfDocumentEditor.open(bytes);
   const declared = await readXmpDeclarations(editor);
   const declares: OutputDescription['declares'] = {};

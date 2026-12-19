@@ -27,9 +27,11 @@
  * 新規オブジェクトが元 trailer の `/Size` 以上の番号を使うことを実測した。
  */
 
-import { createHash } from 'node:crypto';
-import { resolve } from 'node:path';
+import { createHash, randomBytes } from 'node:crypto';
+import { appendFile, copyFile, mkdir, rename, stat, unlink } from 'node:fs/promises';
+import { basename, dirname, join, resolve } from 'node:path';
 import {
+  type ByteInput,
   ByteWriter,
   type CosObject,
   dictGet,
@@ -37,10 +39,11 @@ import {
   writeIndirectObject,
 } from 'normativepdf';
 import { documentDate } from '../config.js';
-import { PdfWriterError } from '../errors.js';
+import { fileChangedError, outputWriteError, PdfWriterError } from '../errors.js';
 import type { CommonEditOptions, EditResult } from '../types/index.js';
 import { logger } from '../utils/logger.js';
 import type { OpenedForEdit } from './edit-open.js';
+import { FILE_BLOCK_SIZE, openFileByteSource } from './file-byte-source.js';
 import { describeOutput } from './output-declares.js';
 import { touchModDate } from './output-edited.js';
 import { writeOutputFile } from './output-write.js';
@@ -59,12 +62,20 @@ import { appendedWarnings } from './signature-scan.js';
  * `/ID` を持たない文書には何もしない —— 無いものを足すのは §14.4 の要求ではなく、
  * `/ID` の有無そのものが `ensure_pdfa` の報告の根拠になっている。
  */
-function updateFileId(editor: PdfDocumentEditor, original: Uint8Array): void {
+function updateFileId(editor: PdfDocumentEditor, original: ByteInput): void {
   const id = dictGet(editor.trailer(), 'ID');
   if (id?.kind !== 'array' || id.items.length < 1) return;
 
   const digest = createHash('md5'); // §14.4 が例示するダイジェスト（暗号用途ではない）
-  digest.update(original);
+  // SPEC-WRITER-INCREMENTAL-UPDATE-003: 元のバイト列は塊ごとに読む。値は全体を一度に
+  // 渡したときと同じ（MD5 は入力の区切り方に依らない）
+  if (original instanceof Uint8Array) {
+    digest.update(original);
+  } else {
+    for (let at = 0; at < original.length; at += FILE_BLOCK_SIZE) {
+      digest.update(original.read(at, Math.min(original.length, at + FILE_BLOCK_SIZE)));
+    }
+  }
   for (const { objectNumber, generationNumber, object } of editor.changed()) {
     const out = new ByteWriter();
     writeIndirectObject(out, objectNumber, generationNumber, object);
@@ -103,7 +114,13 @@ export async function appendOpened(
   // **`/ID` より先**に打つ: `/ID` のダイジェストは「この更新が書くオブジェクト」から取るので、
   // `/Info` の変更が含まれていなければならない
   await touchModDate(editor, documentDate(editor));
-  updateFileId(editor, opened.bytes);
+  updateFileId(editor, opened.input);
+
+  // SPEC-WRITER-INCREMENTAL-UPDATE-001: 出力のパスに書くだけなら、入力の複製の後ろに
+  // 追記分だけを足す。base64 で返すとき（004）と、回復読みで全体を読んだ入力は今までどおり
+  if (opts.outputPath && !opts.returnBase64 && !(opened.input instanceof Uint8Array)) {
+    return appendToCopy(opened, resolve(opts.outputPath));
+  }
 
   let bytes: Uint8Array;
   try {
@@ -111,13 +128,9 @@ export async function appendOpened(
     const result = await editor.appendUpdate({ xref: opened.form.xref });
     bytes = result.bytes;
   } catch (e) {
-    if (e instanceof PdfWriterError) throw e;
-    const cause = e instanceof Error ? e.message : String(e);
-    throw new PdfWriterError(
-      `Failed to append an incremental update to "${opened.absPath}": ${cause}`,
-      'INVALID_PDF',
-    );
+    throw appendError(opened, e);
   }
+  opened.source?.checkFile();
 
   const pageCount = (await editor.pages()).length;
   const result: EditResult = {
@@ -144,5 +157,90 @@ export async function appendOpened(
     result.base64 = Buffer.from(bytes).toString('base64');
   }
 
+  return result;
+}
+
+function appendError(opened: OpenedForEdit, e: unknown): PdfWriterError {
+  if (e instanceof PdfWriterError) return e;
+  const cause = e instanceof Error ? e.message : String(e);
+  return new PdfWriterError(
+    `Failed to append an incremental update to "${opened.absPath}": ${cause}`,
+    'INVALID_PDF',
+  );
+}
+
+/**
+ * 入力のファイルを出力のフォルダーの一時ファイルに複製し、追記分を足してから出力のパスに置く
+ * （SPEC-WRITER-INCREMENTAL-UPDATE-001・002、COMMON-ERRORS-017）。
+ *
+ * 🔴 出力のパスに直接書かない。`overwrite: true` で入力と同じパスを指すと、複製の元を
+ *    自分で消すことになる。一時ファイルに書き終えてから `rename` で置き換えるので、
+ *    途中で失敗しても出力のパスにあったファイルは変わらない（002）。
+ * 🔴 複製の前と後に、入力の大きさと更新時刻を開いたときと比べる（017）。開いたときと
+ *    違うファイルを複製すると、追記分のオフセットが合わない出力になる。
+ */
+async function appendToCopy(opened: OpenedForEdit, abs: string): Promise<EditResult> {
+  const { editor, source } = opened;
+  let section: Awaited<ReturnType<PdfDocumentEditor['appendUpdateSection']>>;
+  try {
+    section = await editor.appendUpdateSection({ xref: opened.form.xref });
+  } catch (e) {
+    source?.assertUnchanged();
+    throw appendError(opened, e);
+  }
+  const pageCount = (await editor.pages()).length;
+
+  const temp = join(dirname(abs), `.${basename(abs)}.${randomBytes(6).toString('hex')}.tmp`);
+  let tempCreated = false;
+  try {
+    try {
+      await mkdir(dirname(abs), { recursive: true });
+    } catch (error) {
+      throw outputWriteError(abs, error);
+    }
+    source?.checkFile();
+    try {
+      tempCreated = true;
+      await copyFile(opened.absPath, temp);
+    } catch (error) {
+      throw outputWriteError(abs, error);
+    }
+    source?.checkFile();
+    const copied = (await stat(temp)).size;
+    if (copied !== section.originalLength) {
+      // 複製のあいだに書き換わって、元に戻った場合など（大きさと時刻の比較をすり抜けた）
+      source?.checkFile();
+      throw fileChangedError(
+        opened.absPath,
+        `copied ${copied} bytes, expected ${section.originalLength}`,
+      );
+    }
+    try {
+      await appendFile(temp, section.appended);
+      await rename(temp, abs);
+      tempCreated = false;
+    } catch (error) {
+      throw outputWriteError(abs, error);
+    }
+  } finally {
+    if (tempCreated) await unlink(temp).catch(() => undefined);
+  }
+
+  const total = section.originalLength + section.appended.length;
+  const written = await openFileByteSource(abs);
+  const result: EditResult = {
+    pageCount,
+    bytes: total,
+    incremental: true,
+    output: await describeOutput(written),
+    path: abs,
+  };
+  // SPEC-WRITER-COMMON-ERRORS-013: 合わない配列・判定しなかった配列の数を書く
+  const signatureWarnings = appendedWarnings(opened.byteRanges);
+  if (signatureWarnings.length > 0) result.warnings = signatureWarnings;
+  logger.info(
+    'Output',
+    `Appended an incremental update: ${abs} (${total} bytes, +${section.appended.length}, ${pageCount} pages)`,
+  );
   return result;
 }

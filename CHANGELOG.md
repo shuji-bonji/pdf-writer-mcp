@@ -2,6 +2,45 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.39.0] - 2026-12-20
+
+Added `SPEC-WRITER-INCREMENTAL-UPDATE-001` to `-004` and `SPEC-WRITER-COMMON-ERRORS-017`;
+modified `SPEC-WRITER-COMMON-ERRORS-011`. OpenSpec change `range-read-incremental`
+(pdf-agent-stack#74, spec PR #80).
+
+### Changed
+
+- **`preserveSignatures: true` no longer holds the whole input in memory.** An incremental
+  update written to `outputFile` (without `returnBase64`) reads the input in parts of at most
+  64 KiB, copies the input to a temporary file next to the output, appends the update section
+  that normativepdf 0.13.0's `appendUpdateSection` returns, and then renames the temporary file
+  to the output path. The output bytes are the same as 0.38.0's (compared on 7 tools × 4
+  specimens). On a 190 MiB signed input, `set_metadata` peaked at 481 MiB on 0.38.0 and at
+  106 MiB now (1.0 s → 0.2 s). Writing to the input's own path with `overwrite: true` works, and
+  a failure leaves the file at the output path as it was. `returnBase64` still builds the whole
+  output, because it is returned in the response.
+- **Signature dictionaries are counted from signature fields.** For an unencrypted input, the
+  `/ByteRange` arrays counted for `SIGNED_PDF` and `detail.byteRanges` are those of the
+  signature dictionaries in the value `V` of signature fields (`FT` `Sig`, inherited included)
+  reached from `/AcroForm` `/Fields` (ISO 32000-2 §12.7.5.5). **This is an intended change:**
+  a signature dictionary that no field refers to, and a `/ByteRange` in a comment
+  (`% /ByteRange [0 0 0 0]`), are no longer counted, so a file whose only "signature" is one of
+  those is now edited without `SIGNED_PDF`. Viewers and pdf-verify-mcp's `verify_signatures`
+  do not treat such a dictionary as a signature either. Encrypted inputs are still counted by
+  scanning the bytes (now in parts of 64 KiB), because a document whose key cannot be derived
+  cannot be walked. No golden file depended on the old count; the test specimens that used a
+  comment or an orphan dictionary now carry a real signature field
+  (`tests/helpers/signature-field.ts`).
+- Bumped normativepdf to 0.13.0.
+- The `FILE_TOO_LARGE` hint now says that an edit with `preserveSignatures: true` to
+  `outputFile` does not hold the input whole. The limit itself is unchanged.
+
+### Added
+
+- **`INVALID_ARGUMENT` with `detail.reason: "FILE_CHANGED"`** when the input's size or
+  modification time changes while an incremental update reads or copies it. No output is
+  written. Same shape as pdf-verify-mcp's `FILE_CHANGED`.
+
 ## [0.38.0] - 2026-12-19
 
 Added `SPEC-WRITER-ENSURE-TAGGED-005`. OpenSpec change `ensure-tagged-keeps-pdfaid` (#47, spec PR #71).

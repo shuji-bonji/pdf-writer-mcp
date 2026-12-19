@@ -23,6 +23,7 @@ import { encryptPdf, writeFile as writeCos } from 'normativepdf';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildServer } from '../src/server.js';
 import { asPublic } from './helpers/public-args.js';
+import { withSignatureField } from './helpers/signature-field.js';
 
 let client: Client;
 let dir: string;
@@ -92,6 +93,7 @@ function encrypted(userPassword: string): Uint8Array {
   });
 }
 
+// 暗号化された文書の検体だけに使う（暗号化された文書はバイト列の走査で数える。011）
 const SIG_MARKER = Buffer.from('\n% fixture marker: /ByteRange [0 1 2 3]\n', 'latin1');
 const withSigMarker = (bytes: Uint8Array) => Buffer.concat([Buffer.from(bytes), SIG_MARKER]);
 
@@ -139,7 +141,9 @@ beforeAll(async () => {
     version: '1.7',
   });
   files.plain = put('plain.pdf', plain);
-  files.plainSigned = put('plain-signed.pdf', withSigMarker(plain));
+  // 暗号化されていない文書は、署名フィールドから辿って数える（SPEC-WRITER-COMMON-ERRORS-011）。
+  // 暗号化された文書はバイト列の走査のままなので、上の encSigned はコメントの行のままでよい
+  files.plainSigned = put('plain-signed.pdf', await withSignatureField(plain));
   files.noResources = put('no-resources.pdf', pageWithoutResources());
   files.aFile = put('a-file.txt', Buffer.from('not a folder\n'));
   files.lockedDir = join(dir, 'locked-dir');

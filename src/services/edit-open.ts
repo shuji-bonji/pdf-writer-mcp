@@ -38,6 +38,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import {
+  type ByteInput,
   dictGet,
   EncryptionError,
   PdfDocument,
@@ -49,7 +50,15 @@ import { MAX_FILE_SIZE_ENV, MIB, maxInputPdfBytes } from '../constants.js';
 import { NEXT_ACTIONS, PdfWriterError } from '../errors.js';
 import type { CommonEditOptions } from '../types/index.js';
 import { logger } from '../utils/logger.js';
-import { type ByteRangeCounts, countByteRanges } from './signature-scan.js';
+import { type FileByteSource, openFileByteSource } from './file-byte-source.js';
+import {
+  type ByteRangeCounts,
+  type ByteView,
+  countByteRanges,
+  countSignatureFields,
+  viewOfBytes,
+  viewOfSource,
+} from './signature-scan.js';
 
 const CTX = 'EditOpen';
 
@@ -118,7 +127,17 @@ export interface SourceForm {
 export interface OpenedForEdit {
   readonly editor: PdfDocumentEditor;
   readonly absPath: string;
-  readonly bytes: Uint8Array;
+  /**
+   * 入力。`preserveSignatures: true` で開いたときは範囲ごとに読む読み口
+   * （SPEC-WRITER-INCREMENTAL-UPDATE-001）、それ以外はファイル全体のバイト列。
+   * 🔴 読み口のときに全体を `read(0, length)` しない。全体が要る処理は全体を書き直す編集だけで、
+   *    その編集は読み口で開かない
+   */
+  readonly input: ByteInput;
+  /** 入力の長さ（バイト） */
+  readonly length: number;
+  /** 範囲ごとに読んでいるときの読み口。書き換わりの確認（017）に使う。全体を読んだときは null */
+  readonly source: FileByteSource | null;
   readonly xref: XrefSource;
   /** 入力が使っていた形。`saveOpened` の既定になる */
   readonly form: SourceForm;
@@ -140,6 +159,17 @@ function readSourceForm(base: PdfDocument): SourceForm {
     if (entry.type === 'compressed') return { xref, objectStreams: true };
   }
   return { xref, objectStreams: false };
+}
+
+/** 入力の先頭 `n` バイト */
+export function headOf(opened: Pick<OpenedForEdit, 'input'>, n: number): Uint8Array {
+  const { input } = opened;
+  return input instanceof Uint8Array ? input.subarray(0, n) : input.read(0, n);
+}
+
+/** 入力を走査の形にする */
+function viewOf(input: ByteInput): ByteView {
+  return input instanceof Uint8Array ? viewOfBytes(input) : viewOfSource(input);
 }
 
 /** `startxref` が指している位置を、ファイル全体から拾う（重複は畳む） */
@@ -304,9 +334,11 @@ export function fileTooLargeError(params: {
         "The limit is this server's own setting, not a limit of the PDF format (ISO 32000-2 " +
         `Annex C). To edit ${totalOf === undefined ? 'this file' : 'these files together'}, set ` +
         `the environment variable ${MAX_FILE_SIZE_ENV} (in MiB) to ${enough} or more in the ` +
-        'configuration that starts this server, then start the server again. An edit holds the ' +
-        'whole input in memory, so memory use grows with the input (about twice its size' +
-        `${totalOf === undefined ? '' : '; for merge_pdfs, twice the total of the inputs'}).`,
+        'configuration that starts this server, then start the server again. An edit that rewrites ' +
+        'the whole file holds the whole input in memory, so memory use grows with the input (about ' +
+        `twice its size${totalOf === undefined ? '' : '; for merge_pdfs, twice the total of the inputs'}). ` +
+        'An edit with preserveSignatures: true that writes to outputFile reads the input in parts ' +
+        'and does not hold it whole.',
       next_actions: [
         {
           action: 'raise_size_limit',
@@ -343,30 +375,36 @@ export async function openForEdit(
   const limit = maxInputPdfBytes();
   if (size !== null && size > limit)
     throw fileTooLargeError({ sizeBytes: size, limitBytes: limit });
-  let bytes: Uint8Array;
+  // SPEC-WRITER-INCREMENTAL-UPDATE-001: 増分更新の編集は、入力を範囲ごとに読む
+  let input: ByteInput;
+  let source: FileByteSource | null = null;
   try {
-    bytes = await readFile(absPath);
+    if (opts.preserveSignatures) {
+      source = await openFileByteSource(absPath);
+      input = source;
+    } else {
+      input = await readFile(absPath);
+    }
   } catch {
     throw new PdfWriterError(`Cannot read PDF file: ${absPath}`, 'DOC_NOT_FOUND', {
       next_actions: [NEXT_ACTIONS.checkFilePath(absPath)],
     });
   }
+  const length = input instanceof Uint8Array ? input.byteLength : input.length;
   // stat と読みのあいだにファイルが大きくなった場合の保険
-  if (bytes.byteLength > limit) {
-    throw fileTooLargeError({ sizeBytes: bytes.byteLength, limitBytes: limit });
+  if (length > limit) {
+    throw fileTooLargeError({ sizeBytes: length, limitBytes: limit });
   }
 
   // 🔴 SPEC-WRITER-COMMON-ERRORS-004（#10・F-21）: 暗号化を署名より先に確かめる。
   // 0.23.x は署名を先に見て SIGNED_PDF と preserveSignatures の再試行を案内し、
   // 案内どおりの再試行を ENCRYPTED_PDF で断っていた。暗号化された文書は
   // どのフラグでも編集できないので、実行できない再試行を案内しない。
-  // SPEC-WRITER-COMMON-ERRORS-011: 暗号化された文書でも /ByteRange と /SubFilter は平文
-  const byteRanges = countByteRanges(bytes);
-
   let editor: PdfDocumentEditor;
   try {
-    editor = await PdfDocumentEditor.open(bytes);
+    editor = await PdfDocumentEditor.open(input);
   } catch (e) {
+    source?.assertUnchanged();
     const cause = e instanceof Error ? e.message : String(e);
     // 🔴 文面ではなく型で見る。normativepdf 0.8.0 から、鍵を導けない文書（利用者
     // パスワード付き）は open が EncryptionError で断る。その文面は
@@ -374,7 +412,9 @@ export async function openForEdit(
     // ころは、これを INVALID_PDF（壊れたファイル）と報告していた。文面の照合は、
     // 型を持たない経路（オブジェクトストリームを読む段の名指し）のために残す
     const encrypted = e instanceof EncryptionError || /encrypt/i.test(cause);
-    if (encrypted) throw encryptedError(absPath, false, byteRanges, cause);
+    // SPEC-WRITER-COMMON-ERRORS-011: 暗号化された文書はフィールドを辿れないことがあるので、
+    // バイト列の走査で数える（/ByteRange と /SubFilter は平文）
+    if (encrypted) throw encryptedError(absPath, false, countByteRanges(viewOf(input)), cause);
     throw new PdfWriterError(
       `Failed to parse PDF "${absPath}" (corrupted?): ${cause}`,
       'INVALID_PDF',
@@ -384,8 +424,12 @@ export async function openForEdit(
   // 🔴 暗号化は「読めたかどうか」では決まらない。§7.5.5 Table 15 の /Encrypt が
   // あれば、ストリームは暗号文のままなので、書き戻すと中身が壊れる
   if (dictGet(editor.base.trailer, 'Encrypt') !== undefined) {
-    throw encryptedError(absPath, true, byteRanges);
+    throw encryptedError(absPath, true, countByteRanges(viewOf(input)));
   }
+
+  // SPEC-WRITER-COMMON-ERRORS-011: 暗号化されていない文書は、署名フィールドから辿る
+  const byteRanges = await countSignatureFields(editor, viewOf(input));
+  source?.assertUnchanged();
 
   // SPEC-WRITER-COMMON-ERRORS-013・016
   if (byteRanges.found > 0) {
@@ -399,10 +443,14 @@ export async function openForEdit(
   const form = readSourceForm(editor.base);
   const stop = editor.base.chainStop;
   if (stop.kind === 'complete') {
-    return { editor, absPath, bytes, xref: { kind: 'chain' }, form, byteRanges };
+    return { editor, absPath, input, length, source, xref: { kind: 'chain' }, form, byteRanges };
   }
 
   // --- 回復読み ---
+  // 壊れた文書だけの道なので、範囲ごとに読まず、全体を読む（ファイル全体から `startxref` を拾う。
+  // 変更 range-read-incremental の「変えないもの」）
+  const bytes = input instanceof Uint8Array ? input : input.read(0, length);
+  source?.assertUnchanged();
   const entriesBefore = editor.base.xref.size;
   const { merged, sections, unreadable } = await recoverXref(editor.base, bytes);
   const recoveredBase = new PdfDocument(
@@ -438,7 +486,10 @@ export async function openForEdit(
   return {
     editor: recovered,
     absPath,
-    bytes,
+    input: bytes,
+    length,
+    // 回復した文書は全体から組み直したので、複製の前後の確認（017）だけに読み口を残す
+    source,
     form,
     byteRanges,
     xref: {
