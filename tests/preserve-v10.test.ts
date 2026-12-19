@@ -19,6 +19,7 @@ import { addBookmarks } from '../src/services/edit-bookmarks.js';
 import { setMetadata } from '../src/services/edit-metadata.js';
 import { handleCreateTextPdf } from '../src/tools/handlers.js';
 import type { EditResult } from '../src/types/index.js';
+import { withSignatureField } from './helpers/signature-field.js';
 
 let dir: string;
 
@@ -34,10 +35,7 @@ async function makeSignedLookingPdf(path: string): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.addPage([400, 300]);
   const saved = await doc.save({ useObjectStreams: false });
-  const bytes = Buffer.concat([
-    Buffer.from(saved),
-    Buffer.from('\n% fixture marker: /ByteRange [0 0 0 0]\n', 'latin1'),
-  ]);
+  const bytes = await withSignatureField(saved);
   await writeFile(path, bytes);
   return bytes;
 }

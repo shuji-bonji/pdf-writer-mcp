@@ -71,7 +71,7 @@ export async function addBookmarks(args: AddBookmarksArgs): Promise<EditResult> 
     result = await appendOpened(opened, args);
     logger.info(
       'Editor',
-      `Set ${added} bookmark(s) via incremental update (+${result.bytes - opened.bytes.length} bytes); ` +
+      `Set ${added} bookmark(s) via incremental update (+${result.bytes - opened.length} bytes); ` +
         'signatures preserved',
     );
   } else {

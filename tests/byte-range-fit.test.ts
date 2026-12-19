@@ -93,20 +93,64 @@ function signedPdf(subFilter: string, padding = 0): Buffer {
   return assemble(signedObjects(subFilter, formatRanges(ranges)), padding);
 }
 
-/** 増分更新で署名辞書を 1 つ足す（配列はこの更新の後のファイルの上で合う） */
-function appendSignature(base: Buffer, subFilter: string): Buffer {
+/**
+ * 増分更新で署名を 1 つ足す（配列はこの更新の後のファイルの上で合う）。
+ *
+ * `withField` が真（既定）なら、署名フィールド（obj 7）も足して catalog の `/Fields` に載せる。
+ * 偽なら署名辞書だけを足し、どのフィールドからも辿れない署名辞書（孤立した署名辞書）を作る。
+ * 0.38.0 まではこの検体を署名として数えていた（SPEC-WRITER-COMMON-ERRORS-011 の変更）。
+ */
+function appendSignature(base: Buffer, subFilter: string, withField = true): Buffer {
   const prev = Number(/startxref\s+(\d+)\s+%%EOF\s*$/.exec(base.toString('latin1'))?.[1]);
   const build = (byteRange: string) => {
     let text = '';
-    const objOffset = base.length + text.length;
+    const sigOffset = base.length + text.length;
     text += `6 0 obj\n<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /${subFilter} /ByteRange ${byteRange} /Contents ${CONTENTS} >>\nendobj\n`;
+    let entries = `6 1\n${String(sigOffset).padStart(10, '0')} 00000 n \n`;
+    let head = '0 1\n0000000000 65535 f \n';
+    let size = 7;
+    if (withField) {
+      const fieldOffset = base.length + text.length;
+      text += '7 0 obj\n<< /FT /Sig /T (Signature2) /V 6 0 R >>\nendobj\n';
+      const catalogOffset = base.length + text.length;
+      text +=
+        '1 0 obj\n<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 7 0 R] /SigFlags 3 >> >>\nendobj\n';
+      head = `0 2\n0000000000 65535 f \n${String(catalogOffset).padStart(10, '0')} 00000 n \n`;
+      entries = `6 2\n${String(sigOffset).padStart(10, '0')} 00000 n \n${String(fieldOffset).padStart(10, '0')} 00000 n \n`;
+      size = 8;
+    }
     const xref = base.length + text.length;
-    text += `xref\n0 1\n0000000000 65535 f \n6 1\n${String(objOffset).padStart(10, '0')} 00000 n \n`;
-    text += `trailer\n<< /Size 7 /Root 1 0 R /Prev ${prev} >>\nstartxref\n${xref}\n%%EOF\n`;
+    text += `xref\n${head}${entries}`;
+    text += `trailer\n<< /Size ${size} /Root 1 0 R /Prev ${prev} >>\nstartxref\n${xref}\n%%EOF\n`;
     return Buffer.concat([base, Buffer.from(text, 'latin1')]);
   };
   const draft = build(PLACEHOLDER);
   return build(formatRanges(rangesAround(draft, base.length)));
+}
+
+/** `FT` を親だけが持ち、`V` を子が持つ署名フィールド（Table 226 の継承） */
+function inheritedFtPdf(): Buffer {
+  const objects = (byteRange: string) => [
+    '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /SigFlags 3 >> >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Annots [6 0 R] >>',
+    '<< /FT /Sig /T (Parent) /Kids [6 0 R] >>',
+    `<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /ByteRange ${byteRange} /Contents ${CONTENTS} >>`,
+    '<< /Type /Annot /Subtype /Widget /T (Kid) /Parent 4 0 R /Rect [0 0 0 0] /F 132 /P 3 0 R /V 5 0 R >>',
+  ];
+  const draft = assemble(objects(PLACEHOLDER));
+  const ranges = rangesAround(draft, draft.indexOf('/Type /Sig', 0, 'latin1'));
+  return assemble(objects(formatRanges(ranges)));
+}
+
+/** 署名辞書を持たず、`%%EOF` の後ろに `% /ByteRange [0 0 0 0]` のコメントの行を持つ文書 */
+function commentOnlyPdf(): Buffer {
+  const base = assemble([
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>',
+  ]);
+  return Buffer.concat([base, Buffer.from('% /ByteRange [0 0 0 0]\n', 'latin1')]);
 }
 
 /** 内容ストリームの文字列に `/ByteRange` の語だけを持つファイル */
@@ -170,6 +214,9 @@ const files = {
   x509: '',
   wordOnly: '',
   encSigned: '',
+  orphanPlusField: '',
+  inheritedFt: '',
+  commentOnly: '',
 };
 
 beforeAll(async () => {
@@ -198,6 +245,12 @@ beforeAll(async () => {
   files.x509 = put('x509.pdf', signedPdf('adbe.x509.rsa_sha1'));
   files.wordOnly = put('word-only.pdf', wordOnlyPdf());
   files.encSigned = put('enc-signed.pdf', encryptedSignedPdf());
+  files.orphanPlusField = put(
+    'orphan-plus-field.pdf',
+    appendSignature(signedPdf('ETSI.CAdES.detached'), 'adbe.pkcs7.detached', false),
+  );
+  files.inheritedFt = put('inherited-ft.pdf', inheritedFtPdf());
+  files.commentOnly = put('comment-only.pdf', commentOnlyPdf());
 
   const server = buildServer();
   client = new Client({ name: 'byte-range-fit-test', version: '0.0.0' });
@@ -238,6 +291,54 @@ describe('SPEC-WRITER-COMMON-ERRORS-011 /ByteRange は整数の組の配列と�
       title: 'x',
     });
     expect(isError).toBe(false);
+  });
+
+  /** フラグ無しの set_metadata が返す SIGNED_PDF の数（入口の数え方そのもの） */
+  const entryCounts = async (inputPath: string, name: string) => {
+    const { isError, body } = await call('set_metadata', {
+      inputPath,
+      outputPath: join(dir, name),
+      title: 'x',
+    });
+    return { isError, body, counts: body.detail?.byteRanges };
+  };
+
+  it('SPEC-WRITER-COMMON-ERRORS-011 署名フィールドの V にある署名辞書を数える', async () => {
+    const { body, counts } = await entryCounts(files.signed, 'never-011-a.pdf');
+    expect(body.code).toBe('SIGNED_PDF');
+    expect(counts).toEqual({ found: 1, fits: 1, doesNotFit: 0, notChecked: 0 });
+  });
+
+  it('SPEC-WRITER-COMMON-ERRORS-011 親から継承した FT も署名フィールドとして辿る', async () => {
+    const { body, counts } = await entryCounts(files.inheritedFt, 'never-011-b.pdf');
+    expect(body.code).toBe('SIGNED_PDF');
+    expect(counts?.found).toBe(1);
+  });
+
+  it('SPEC-WRITER-COMMON-ERRORS-011 どのフィールドからも辿れない署名辞書は数えない', async () => {
+    // バイト列の走査（0.38.0 の数え方）では 2
+    expect(read(files.orphanPlusField).found).toBe(2);
+    const { body, counts } = await entryCounts(files.orphanPlusField, 'never-011-c.pdf');
+    expect(body.code).toBe('SIGNED_PDF');
+    expect(counts?.found).toBe(1);
+  });
+
+  it('SPEC-WRITER-COMMON-ERRORS-011 コメントの中の /ByteRange は数えない', async () => {
+    // バイト列の走査（0.38.0 の数え方）では 1
+    expect(read(files.commentOnly).found).toBe(1);
+    const { isError } = await entryCounts(files.commentOnly, 'comment-only-out.pdf');
+    expect(isError).toBe(false);
+  });
+
+  it('SPEC-WRITER-COMMON-ERRORS-011 暗号化された文書はフィールドを辿らずに数える', async () => {
+    // encryptedSignedPdf の署名辞書は、どのフィールドからも参照されない
+    const { body } = await call('set_metadata', {
+      inputPath: files.encSigned,
+      outputPath: join(dir, 'never-011-d.pdf'),
+      title: 'x',
+    });
+    expect(body.code).toBe('ENCRYPTED_PDF');
+    expect(body.detail?.byteRanges?.found).toBe(1);
   });
 });
 

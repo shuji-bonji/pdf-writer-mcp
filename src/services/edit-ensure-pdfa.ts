@@ -20,7 +20,7 @@ import type {
 import { logger } from '../utils/logger.js';
 import { listEmbeddedFiles } from './attachment-cos.js';
 import { assertDocMdpAllows } from './doc-mdp.js';
-import { openForEdit } from './edit-open.js';
+import { headOf, openForEdit } from './edit-open.js';
 import { findNonEmbeddedFonts } from './font-read.js';
 import { appendOpened } from './incremental-append.js';
 import { saveOpened } from './output-edited.js';
@@ -111,7 +111,7 @@ export async function ensurePdfa(args: EnsurePdfaArgs): Promise<EnsurePdfaResult
   // PDF/A-4 は PDF 2.0 基盤で、ヘッダが `%PDF-2.n` であることを要求する
   // （veraPDF `ISO 19005-4:2020 6.1.2-1`）。増分更新は**元ファイルの先頭を書き換えられない** —
   // 書き換えれば署名の対象バイトが変わって署名が壊れる。だから黙って版を上げず、断る。
-  const alreadyPdf20 = String.fromCharCode(...opened.bytes.subarray(0, 8)) === '%PDF-2.0';
+  const alreadyPdf20 = String.fromCharCode(...headOf(opened, 8)) === '%PDF-2.0';
   if (isPdfa4 && preserve && !alreadyPdf20) {
     throw new PdfWriterError(
       'PDF/A-4 requires a PDF 2.0 header, but preserveSignatures appends an incremental update and cannot rewrite the header of a signed file without breaking the signature.',

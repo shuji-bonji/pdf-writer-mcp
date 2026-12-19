@@ -89,7 +89,9 @@ export interface ErrorDetail {
     | 'UNKNOWN_OPTION'
     | 'FIELD_NOT_FILLABLE'
     // merge_pdfs の入力の合計が上限を超えた（SPEC-WRITER-COMMON-ERRORS-010）
-    | 'TOTAL_INPUT_SIZE';
+    | 'TOTAL_INPUT_SIZE'
+    // 読んでいるあいだに入力が変わった（SPEC-WRITER-COMMON-ERRORS-017）
+    | 'FILE_CHANGED';
   /** フォームの引数の誤り: 引数で渡されたフィールドの名前（008） */
   field?: string;
   /** `UNKNOWN_FIELD`: 文書のフィールド（最初の `LIMITS.ERROR_DETAIL_MAX_ITEMS` 件。全体の数は `count`） */
@@ -231,6 +233,34 @@ export function outputWriteError(path: string, error: unknown): PdfWriterError {
       hint: 'Pass another outputFile / outputFolder (relative to PDF_OUTPUT_DIR), or ask the user to fix the permissions of the output folder.',
       detail: { reason, path, cause },
     },
+  );
+}
+
+/** {@link fileChangedError} の `error` の文に入る語（テストと判定に使う） */
+export const FILE_CHANGED_MARK = 'changed while it was being read';
+
+/**
+ * 範囲ごとに読んでいるあいだに入力のファイルが書き換わった（SPEC-WRITER-COMMON-ERRORS-017。
+ * pdf-verify-mcp の SPEC-VERIFY-COMMON-ERRORS-007 と同じ形）。
+ *
+ * 🔴 `INTERNAL_ERROR` にしない。増分更新は入力の複製の後ろに追記分を足すので、
+ *    開いたときと違うファイルを複製すると、追記分のオフセットが合わない出力になる。
+ *    それを書かないために止めたのであって、サーバーの故障ではない。
+ */
+export function fileChangedError(path: string, cause: string): PdfWriterError {
+  return new PdfWriterError(`The input file "${path}" ${FILE_CHANGED_MARK}.`, 'INVALID_ARGUMENT', {
+    hint:
+      'Call the same tool again once the file is no longer being written. An incremental update ' +
+      'copies the input and appends to the copy, so the input has to stay the same while it is read.',
+    detail: { reason: 'FILE_CHANGED', path, cause },
+  });
+}
+
+/** {@link fileChangedError} の例外か。途中の catch で別のエラーに包まないために使う。 */
+export function isFileChanged(error: unknown): error is PdfWriterError {
+  return (
+    error instanceof PdfWriterError &&
+    (error.options.detail as ErrorDetail | undefined)?.reason === 'FILE_CHANGED'
   );
 }
 

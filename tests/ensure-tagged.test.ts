@@ -19,6 +19,7 @@ import { addWatermark, stampPageNumbers } from '../src/services/edit-stamp.js';
 import { handleCreateTextPdf } from '../src/tools/handlers.js';
 import type { EnsureTaggedResult } from '../src/types/index.js';
 import { isTagged } from './helpers/pdf-lib-reader.js';
+import { withSignatureField } from './helpers/signature-field.js';
 
 let dir: string;
 
@@ -30,8 +31,6 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const SIG_MARKER = Buffer.from('\n% fixture marker: /ByteRange [0 0 0 0]\n', 'latin1');
-
 /** タグ無しの素の PDF（2 ページ） */
 async function makeUntagged(path: string, opts: { signed?: boolean } = {}): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
@@ -39,7 +38,7 @@ async function makeUntagged(path: string, opts: { signed?: boolean } = {}): Prom
   doc.addPage([300, 200]).drawText('page two');
   doc.setTitle('Existing Title');
   const saved = Buffer.from(await doc.save({ useObjectStreams: false }));
-  const bytes = opts.signed ? Buffer.concat([saved, SIG_MARKER]) : saved;
+  const bytes = opts.signed ? Buffer.from(await withSignatureField(saved)) : saved;
   await writeFile(path, bytes);
   return bytes;
 }
