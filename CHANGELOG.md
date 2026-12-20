@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.40.0] - 2026-12-20
 
 Removed `SPEC-WRITER-COMMON-ERRORS-011` and added `-018`; modified `-005` to name `-018`.
 OpenSpec change `count-signature-dictionaries-like-verify` (spec PR #83).

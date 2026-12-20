@@ -13,7 +13,7 @@
 ## 3. 確かめる
 
 - [x] 3.1 実装を元に戻して、2.4 のテストが落ちることを確かめる
-- [ ] 3.2（クラウドで dss・t01-pass-a・t01-fail-a は確認済み。selfmade は Mac。record.md）`6-1-12-t01-pass-a.pdf`・`dss-pades-5sigs-doctimestamp.pdf`・`selfmade-pades-lta.pdf` で、writer の `found` が verify 0.41.0 の署名の数と同じであることを確かめる（Mac）
+- [x] 3.2（2026-12-20 本人の Mac で 9 検体。record.md）`6-1-12-t01-pass-a.pdf`・`dss-pades-5sigs-doctimestamp.pdf`・`selfmade-pades-lta.pdf` で、writer の `found` が verify 0.41.0 の署名の数と同じであることを確かめる（Mac）
 - [x] 3.3 大きな署名付きの検体で、`preserveSignatures: true` の最大の常駐メモリーが 0.39.0 から大きく増えないことを確かめる
 - [x] 3.4 `npx openspec validate --all && npx spec-ids check` が通る
 - [x] 3.5 `openspec archive count-signature-dictionaries-like-verify --yes`
