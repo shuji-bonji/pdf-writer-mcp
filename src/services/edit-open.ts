@@ -337,8 +337,9 @@ export function fileTooLargeError(params: {
         'configuration that starts this server, then start the server again. An edit that rewrites ' +
         'the whole file holds the whole input in memory, so memory use grows with the input (about ' +
         `twice its size${totalOf === undefined ? '' : '; for merge_pdfs, twice the total of the inputs'}). ` +
-        'An edit with preserveSignatures: true that writes to outputFile reads the input in parts ' +
-        'and does not hold it whole.',
+        'set_metadata, add_annotation, add_bookmarks and attach_file with preserveSignatures: true ' +
+        'and outputFile read the input in parts, do not hold it whole and are not limited by size ' +
+        '(unless the cross-reference chain has to be recovered).',
       next_actions: [
         {
           action: 'raise_size_limit',
@@ -366,16 +367,29 @@ export function fileTooLargeError(params: {
  */
 export async function openForEdit(
   filePath: string,
-  opts: CommonEditOptions & { preserveSignatures?: boolean },
+  opts: CommonEditOptions & {
+    preserveSignatures?: boolean;
+    /**
+     * 範囲ごとに読む増分更新で、大きさの上限を当てない（SPEC-WRITER-INCREMENTAL-UPDATE-005）。
+     * メモリーが入力の大きさに左右されないと測った 4 ツール（set_metadata・add_annotation・
+     * add_bookmarks・attach_file）だけが渡す。内容ストリームを書き換えるツールは渡さない
+     */
+    rangeReadWithoutSizeLimit?: boolean;
+  },
 ): Promise<OpenedForEdit> {
   const absPath = resolve(filePath);
   // 🔴 大きさは、中身を読む前に比べる（SPEC-WRITER-COMMON-ERRORS-009）。0.35.x までは全体を
   //    読んでから比べていて、上限を超えるファイルも断る前にメモリーに載っていた
-  //    ただし、範囲ごとに読む増分更新（出力のパスに書き、base64 で返さない）は、大きさで断らない
-  //    （SPEC-WRITER-INCREMENTAL-UPDATE-005。pdf-agent-stack#74）。全体を読む回復読みの前に比べ直す
+  //    ただし、4 ツールの範囲ごとに読む増分更新（出力のパスに書き、base64 で返さない）は、大きさで
+  //    断らない（SPEC-WRITER-INCREMENTAL-UPDATE-005。pdf-agent-stack#74）。全体を読む回復読みの前に
+  //    比べ直す
   const size = await fileSize(absPath);
   const limit = maxInputPdfBytes();
-  const rangeRead = opts.preserveSignatures === true && !!opts.outputPath && !opts.returnBase64;
+  const rangeRead =
+    opts.rangeReadWithoutSizeLimit === true &&
+    opts.preserveSignatures === true &&
+    !!opts.outputPath &&
+    !opts.returnBase64;
   if (!rangeRead && size !== null && size > limit)
     throw fileTooLargeError({ sizeBytes: size, limitBytes: limit });
   // SPEC-WRITER-INCREMENTAL-UPDATE-001: 増分更新の編集は、入力を範囲ごとに読む

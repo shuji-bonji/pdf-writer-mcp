@@ -2,6 +2,35 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+Added `SPEC-WRITER-INCREMENTAL-UPDATE-005`; modified `SPEC-WRITER-COMMON-ERRORS-009`. OpenSpec
+change `lift-size-limit-incremental` (spec PRs #85 and #86, pdf-agent-stack#74).
+
+### Changed
+
+- **`set_metadata`, `add_annotation`, `add_bookmarks` and `attach_file` no longer refuse an input
+  by its size when they append an incremental update to `outputFile`** (`preserveSignatures: true`,
+  no `returnBase64`). They read the input in blocks of at most 64 KiB, so the 200 MiB limit
+  (`PDF_WRITER_MAX_FILE_SIZE_MB`) is not needed there.
+  - The limit still applies to them before the whole input is read: with `returnBase64: true`, and
+    when the `/Prev` chain is broken and the cross-reference has to be recovered. The response is
+    the same `FILE_TOO_LARGE`.
+  - The other editing tools keep the limit, `preserveSignatures` or not. `stamp_page_numbers`,
+    `add_watermark` and `ensure_tagged` rewrite page content streams, `ensure_pdfa` rebuilds the
+    whole document, and `tag_form_fields` was not measured.
+  - Needs normativepdf with change `scan-without-stream-data` (normativepdf#20). With normativepdf
+    0.13.0, `allocate` and the page-tree check read every stream, so these tools used about 500 MiB
+    on a 199 MiB input although the input was opened in parts.
+
+### Corrected
+
+- The 0.39.0 entry said that an incremental update to `outputFile` keeps memory use independent of
+  the input. That was measured only with `set_metadata` on an input made of many images. Measured on
+  0.40.0 with a 199 MiB input of 2,000 images and a 157 MiB input with one 150 MiB content stream,
+  every other tool used 430–500 MiB, and `set_metadata` did too on the second input. The cause was
+  in normativepdf 0.13.0 (see above).
+
 ## [0.40.0] - 2026-12-20
 
 Removed `SPEC-WRITER-COMMON-ERRORS-011` and added `-018`; modified `-005` to name `-018`.

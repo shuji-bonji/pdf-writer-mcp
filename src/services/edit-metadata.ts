@@ -33,7 +33,8 @@ import {
 } from './xmp-cos.js';
 
 export async function setMetadata(args: SetMetadataArgs): Promise<EditResult> {
-  const opened = await openForEdit(args.inputPath, args);
+  // SPEC-WRITER-INCREMENTAL-UPDATE-005: 範囲ごとに読む増分更新は大きさで断らない
+  const opened = await openForEdit(args.inputPath, { ...args, rangeReadWithoutSizeLimit: true });
   const preserve = args.preserveSignatures === true;
   if (preserve) {
     // §12.8.2.2 Table 257: 文書情報の変更は P=2 でも許される範囲だが、

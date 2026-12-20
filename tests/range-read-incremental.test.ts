@@ -18,8 +18,10 @@ import { PDFDocument, PDFHexString } from 'pdf-lib';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PdfWriterError } from '../src/errors.js';
 import { addAnnotation } from '../src/services/edit-annotation.js';
+import { attachFileToPdf } from '../src/services/edit-attach.js';
 import { addBookmarks } from '../src/services/edit-bookmarks.js';
 import { setMetadata } from '../src/services/edit-metadata.js';
+import { stampPageNumbers } from '../src/services/edit-stamp.js';
 import { FileByteSource } from '../src/services/file-byte-source.js';
 import type { EditResult } from '../src/types/index.js';
 import { withSignatureField } from './helpers/signature-field.js';
@@ -230,7 +232,7 @@ describe('SPEC-WRITER-COMMON-ERRORS-017 読んでいるあいだに入力が変�
   });
 });
 
-describe('SPEC-WRITER-INCREMENTAL-UPDATE-005 範囲ごとに読む増分更新は、大きさの上限で断らない', () => {
+describe('SPEC-WRITER-INCREMENTAL-UPDATE-005 範囲ごとに読む 4 ツールの増分更新は、大きさの上限で断らない', () => {
   const savedLimit = process.env.PDF_WRITER_MAX_FILE_SIZE_MB;
   const withLimit = async <T>(mb: string | undefined, run: () => Promise<T>): Promise<T> => {
     if (mb === undefined) delete process.env.PDF_WRITER_MAX_FILE_SIZE_MB;
@@ -243,16 +245,50 @@ describe('SPEC-WRITER-INCREMENTAL-UPDATE-005 範囲ごとに読む増分更新�
     }
   };
 
+  /** 005 の対象の 4 ツール */
+  const FOUR: Record<string, Edit> = {
+    ...EDITS,
+    attach_file: async (inputPath, extra) => {
+      const attachmentPath = join(dir, 'note.txt');
+      await writeFile(attachmentPath, 'hello attachment');
+      return attachFileToPdf({
+        inputPath,
+        attachmentPath,
+        preserveSignatures: true,
+        ...extra,
+      }) as Promise<EditResult>;
+    },
+  };
+
   it('SPEC-WRITER-INCREMENTAL-UPDATE-005 上限を超える署名付きの PDF に増分更新を足す', async () => {
     const { path, bytes } = await signedPdf('over-limit.pdf', { padding: 1536 * 1024 });
     expect(bytes.length).toBeGreaterThan(1024 * 1024);
-    const outputPath = join(dir, 'over-limit-out.pdf');
-    const result = await withLimit('1', () => EDITS.set_metadata(path, { outputPath }));
-    expect(result.incremental).toBe(true);
-    // 上限を上げて同じ引数で書いた出力と同じ
-    const raisedPath = join(dir, 'over-limit-raised.pdf');
-    await withLimit('10', () => EDITS.set_metadata(path, { outputPath: raisedPath }));
-    expect(Buffer.compare(await readFile(outputPath), await readFile(raisedPath))).toBe(0);
+    expect(Object.keys(FOUR).sort()).toEqual([
+      'add_annotation',
+      'add_bookmarks',
+      'attach_file',
+      'set_metadata',
+    ]);
+    for (const [tool, edit] of Object.entries(FOUR)) {
+      const outputPath = join(dir, `over-limit-${tool}-out.pdf`);
+      const result = await withLimit('1', () => edit(path, { outputPath }));
+      expect(result.incremental, tool).toBe(true);
+      // 上限を上げて同じ引数で書いた出力と同じ
+      const raisedPath = join(dir, `over-limit-${tool}-raised.pdf`);
+      await withLimit('10', () => edit(path, { outputPath: raisedPath }));
+      expect(Buffer.compare(await readFile(outputPath), await readFile(raisedPath)), tool).toBe(0);
+    }
+  });
+
+  it('SPEC-WRITER-INCREMENTAL-UPDATE-005 対象外のツールは上限で断る', async () => {
+    const { path } = await signedPdf('over-limit-stamp.pdf', { padding: 1536 * 1024 });
+    const outputPath = join(dir, 'over-limit-stamp-out.pdf');
+    await expect(
+      withLimit('1', () =>
+        stampPageNumbers({ inputPath: path, outputPath, preserveSignatures: true }),
+      ),
+    ).rejects.toMatchObject({ code: 'FILE_TOO_LARGE' });
+    expect(existsSync(outputPath)).toBe(false);
   });
 
   it('SPEC-WRITER-INCREMENTAL-UPDATE-005 base64 で返すときは上限で断る', async () => {

@@ -142,7 +142,7 @@ XMP を書き直すツール（`set_metadata`・`ensure_pdfa`）は、渡され�
 > [!IMPORTANT]
 > **署名済み PDF の編集**: 通常の保存はファイル全体を書き直すため、通常の編集では既存の電子署名は必ず無効化されます。署名辞書（相互参照に載っている間接オブジェクトの辞書で、整数の組の配列として読める `/ByteRange` と `/Contents` を両方持つもの。pdf-verify-mcp の `verify_signatures` と同じ規則。暗号化された PDF ではファイルの中のそのような配列）を持つ PDF は、既定で `SIGNED_PDF` のエラーになります。`detail.byteRanges` には、配列がこのファイルの上で合うかを分けた数が入ります: `found`（読めた数）、`fits`（`/Contents` の `<` と `>` の前後を指している）、`doesNotFit`（ファイルの外や別の位置を指している。署名の後で全体が書き直されたファイル）、`notChecked`（位置を判定しない `/SubFilter`）。ダイジェストは計算しません。署名の検証は pdf-verify-mcp の `verify_signatures` が行います。
 >
-> - `preserveSignatures: true` — ISO 32000 の増分更新として末尾に追記し、既存のバイトを書き換えません（§12.8.1 NOTE 1）。`outputFile` に書くとき（`returnBase64` なし）は、入力を 64 KiB 以下ずつ読み、入力の複製の後ろに追記分を足して出力を作るので、メモリーの使用量は入力の大きさに左右されません（190 MiB の入力で、0.38.0 は 481 MiB、今は 106 MiB）。読んでいるあいだに入力が変わったときは、`INVALID_ARGUMENT`（`detail.reason: "FILE_CHANGED"`）で断り、出力を作りません。どの配列もこのファイルの上で合わない文書では断ります。合わない配列や判定しなかった配列があるときは、応答の `warnings` にその数を書きます。対応: 文書に追加する編集ツールすべて（`add_annotation` / `set_metadata` / `add_bookmarks` / `tag_form_fields` / `ensure_tagged` / `attach_file` / `stamp_page_numbers` / `add_watermark`。タグ付き文書では構造木の変更も同じ増分に載ります）
+> - `preserveSignatures: true` — ISO 32000 の増分更新として末尾に追記し、既存のバイトを書き換えません（§12.8.1 NOTE 1）。`outputFile` に書くとき（`returnBase64` なし）は、入力を 64 KiB 以下ずつ読み、入力の複製の後ろに追記分を足して出力を作ります。`set_metadata`・`add_annotation`・`add_bookmarks`・`attach_file` では、メモリーの使用量は入力の大きさに左右されず（署名付きの 199 MiB・157 MiB の入力で 101〜108 MiB）、下の入力の大きさの上限も当てません（v0.41.0）。`stamp_page_numbers`・`add_watermark`・`ensure_tagged` はページの内容ストリームを書き換えるので、メモリーの使用量は内容ストリームの大きさとともに増えます（150 MiB の内容ストリームで 444〜473 MiB）。読んでいるあいだに入力が変わったときは、`INVALID_ARGUMENT`（`detail.reason: "FILE_CHANGED"`）で断り、出力を作りません。どの配列もこのファイルの上で合わない文書では断ります。合わない配列や判定しなかった配列があるときは、応答の `warnings` にその数を書きます。対応: 文書に追加する編集ツールすべて（`add_annotation` / `set_metadata` / `add_bookmarks` / `tag_form_fields` / `ensure_tagged` / `attach_file` / `stamp_page_numbers` / `add_watermark`。タグ付き文書では構造木の変更も同じ増分に載ります）
 > - `allowBreakingSignatures: true` — 署名を無効化して、ファイル全体を書き直します。応答の `warnings` に、署名辞書が出力に残り、その `/ByteRange` の値は入力のファイルを指したままであることを書きます
 > - 認証署名（DocMDP）の許可レベルに反する変更は拒否されます（§12.8.2.2）
 >
@@ -312,7 +312,7 @@ v0.23.3 から、どのエラーも `retryable` を持ちます。値は code �
 
 ### 入力の大きさの上限（v0.36.0）
 
-200 MiB を超える入力の PDF は、中身を読む前に `FILE_TOO_LARGE` で断ります。上限を変えるには、サーバーを起動する設定で環境変数 `PDF_WRITER_MAX_FILE_SIZE_MB`（単位は MiB）を設定します。`merge_pdfs` は、入力の大きさの合計にも同じ上限を当てます。応答は、大きさと上限をバイト数で返し、上限の変え方を案内します。
+200 MiB を超える入力の PDF は、中身を読む前に `FILE_TOO_LARGE` で断ります。ただし、`set_metadata`・`add_annotation`・`add_bookmarks`・`attach_file` を `preserveSignatures: true` と `outputFile`（`returnBase64` なし）で使うときは、入力を範囲ごとに読むので断りません（v0.41.0）。この 4 ツールも、相互参照の鎖が切れていて回復読みをするときは、全体を読む前に上限と比べます。上限を変えるには、サーバーを起動する設定で環境変数 `PDF_WRITER_MAX_FILE_SIZE_MB`（単位は MiB）を設定します。`merge_pdfs` は、入力の大きさの合計にも同じ上限を当てます。応答は、大きさと上限をバイト数で返し、上限の変え方を案内します。
 
 ```json
 {

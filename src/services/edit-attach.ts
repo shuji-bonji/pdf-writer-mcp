@@ -16,7 +16,8 @@ import { appendOpened } from './incremental-append.js';
 import { saveOpened } from './output-edited.js';
 
 export async function attachFileToPdf(args: AttachFileArgs): Promise<AttachResult> {
-  const opened = await openForEdit(args.inputPath, args);
+  // SPEC-WRITER-INCREMENTAL-UPDATE-005: 範囲ごとに読む増分更新は大きさで断らない
+  const opened = await openForEdit(args.inputPath, { ...args, rangeReadWithoutSizeLimit: true });
   const preserve = args.preserveSignatures === true;
   if (preserve) {
     await assertDocMdpAllows(opened.editor, 'metadata-or-outline');
