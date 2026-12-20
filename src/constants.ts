@@ -78,6 +78,25 @@ export function maxInputPdfBytes(): number {
   return Math.floor((Number.isFinite(mb) && mb > 0 ? mb : LIMITS.INPUT_PDF_DEFAULT_MAX_MB) * MIB);
 }
 
+/** `allowLargeFile: true` で編集できる入力の大きさの天井を決める環境変数（単位は MiB。SPEC-WRITER-COMMON-ERRORS-021） */
+export const MAX_FILE_SIZE_CEILING_ENV = 'PDF_WRITER_MAX_FILE_SIZE_CEILING_MB';
+
+/** 天井の既定（MiB）。pdf-agent-stack#74 で 2026-12-14 に 1 GiB と決めた */
+export const DEFAULT_MAX_FILE_SIZE_CEILING_MB = 1024;
+
+/**
+ * そのときの天井（バイト）。呼ぶたびに環境変数を読む。設定が無いとき・正の数でない値のときは
+ * 1,024 MiB。基準（`maxInputPdfBytes`）より小さい値のときは、基準を天井とする（021）。
+ */
+export function maxInputPdfCeilingBytes(): number {
+  const raw = process.env[MAX_FILE_SIZE_CEILING_ENV];
+  const mb = raw === undefined || raw.trim() === '' ? Number.NaN : Number(raw);
+  const ceiling = Math.floor(
+    (Number.isFinite(mb) && mb > 0 ? mb : DEFAULT_MAX_FILE_SIZE_CEILING_MB) * MIB,
+  );
+  return Math.max(maxInputPdfBytes(), ceiling);
+}
+
 /** stamp_page_numbers の配置 */
 export const STAMP_POSITIONS = [
   'bottom-left',

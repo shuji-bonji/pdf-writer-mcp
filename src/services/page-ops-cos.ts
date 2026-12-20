@@ -34,8 +34,9 @@ import {
   surveyDocLevel,
   usesOptionalContent,
 } from './doc-level.js';
-import { fileSize, fileTooLargeError, type OpenedForEdit, openForEdit } from './edit-open.js';
+import { checkInputSize, fileSize, type OpenedForEdit, openForEdit } from './edit-open.js';
 import { infoKeys, removeInfoEntriesExcept, setInfoEntries } from './info-dict.js';
+import { largeFileAllowed } from './large-file.js';
 import { droppedLinksWarning, dropUnresolvedNamedLinks } from './named-links.js';
 import { saveRawBytes, touchModDate } from './output-edited.js';
 import { ensureFileIdentifier } from './pdfa-cos.js';
@@ -142,16 +143,17 @@ export async function mergePdfs(
   // 🔴 入力の合計にも上限を当て、どのファイルの中身も読む前に断る（SPEC-WRITER-COMMON-ERRORS-010）。
   //    使うメモリーは入力の合計とともに増える（199 MiB を 2 つで約 925 MiB。2026-12-13 測定）。
   //    0.35.x までは 1 ファイルごとの上限だけで、100 MiB 以下なら 50 個まで通った
-  const limit = maxInputPdfBytes();
   const sizes = await Promise.all(inputPaths.map((path) => fileSize(resolve(path))));
-  // 1 つが単独で上限を超えるときは、そのファイルについて断る（009 の応答）
-  const single = sizes.find((size) => size !== null && size > limit);
-  if (single !== undefined && single !== null) {
-    throw fileTooLargeError({ sizeBytes: single, limitBytes: limit });
-  }
   const total = sizes.reduce<number>((sum, size) => sum + (size ?? 0), 0);
-  if (total > limit) {
-    throw fileTooLargeError({ sizeBytes: total, limitBytes: limit, totalOf: inputPaths.length });
+  if (largeFileAllowed()) {
+    // allowLargeFile: true では合計を天井と比べる（019・021）。合計が天井以下なら各入力も天井以下
+    checkInputSize(total, inputPaths.length);
+  } else {
+    // 1 つが単独で上限を超えるときは、そのファイルについて断る（009 の応答）
+    const limit = maxInputPdfBytes();
+    const single = sizes.find((size) => size !== null && size > limit);
+    if (single !== undefined && single !== null) checkInputSize(single);
+    checkInputSize(total, inputPaths.length);
   }
 
   const opened: OpenedForEdit[] = [];

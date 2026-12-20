@@ -320,12 +320,17 @@ v0.23.3 から、どのエラーも `retryable` を持ちます。値は code �
   "code": "FILE_TOO_LARGE",
   "retryable": true,
   "hint": "…set the environment variable PDF_WRITER_MAX_FILE_SIZE_MB (in MiB) to 201 or more…",
-  "next_actions": [{ "action": "raise_size_limit", "reason": "…", "example": { "env": { "PDF_WRITER_MAX_FILE_SIZE_MB": "201" } } }],
-  "detail": { "sizeBytes": 209716037, "limitBytes": 209715200, "envVar": "PDF_WRITER_MAX_FILE_SIZE_MB" }
+  "next_actions": [
+    { "action": "allow_large_file", "reason": "…", "example": { "arguments": { "allowLargeFile": true } } },
+    { "action": "raise_size_limit", "reason": "…", "example": { "env": { "PDF_WRITER_MAX_FILE_SIZE_MB": "201" } } }
+  ],
+  "detail": { "sizeBytes": 209716037, "limitBytes": 209715200, "envVar": "PDF_WRITER_MAX_FILE_SIZE_MB", "ceilingBytes": 1073741824 }
 }
 ```
 
 `merge_pdfs` が合計で断るときは、`detail` に `reason: "TOTAL_INPUT_SIZE"` と `argument: "inputPaths"` が加わり、`sizeBytes` は合計です。編集は入力の全体をメモリーに持ちます。199 MiB の検体で最大の常駐メモリーは 512〜530 MiB、2 つを結合すると 925 MiB でした（0.35.1 の上限の定数だけを書き替えて測定。署名のある文書・タグ付き PDF・`returnBase64` は測っていません）。0.35.x までは、上限は 1 ファイルごとに 100 MiB の固定で、`retryable` は `false`、`merge_pdfs` は合計に上限を当てていませんでした。`attach_file` の添付の上限（100 MiB）は変わりません。
+
+**`allowLargeFile` で、上限を超える入力を 1 回だけ編集できます（v0.42.0）。** 入力の PDF を開く編集のツールは、`allowLargeFile`（既定 `false`）を受け取ります。`true` のときは、`PDF_WRITER_MAX_FILE_SIZE_MB` を超える入力を、天井 `PDF_WRITER_MAX_FILE_SIZE_CEILING_MB`（単位は MiB、既定 1024。上限より小さい値なら上限）まで編集します。`merge_pdfs` は合計で比べます。承諾はその 1 回だけに当たります。このときの応答は、最上位に `largeFile: { sizeBytes, limitBytes, ceilingBytes, consent: "argument" }` を置き、`warnings` に 1 文を足します。`allowLargeFile` が無いときの `FILE_TOO_LARGE` は、`allow_large_file` を先に案内し、`detail.ceilingBytes` を書きます。天井を超える入力は、`detail.reason: "OVER_CEILING"`・`ceilingBytes`・`ceilingEnvVar` で断り、`next_actions` は `raise_size_ceiling` だけです。メモリーは今までどおり入力の大きさとともに増えるので、`allowLargeFile: true` を渡す前に利用者に確かめてください。
 
 ### フォームの引数が文書と合わないとき（v0.36.0）
 

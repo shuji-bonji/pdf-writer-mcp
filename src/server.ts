@@ -5,6 +5,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { PACKAGE_INFO } from './config.js';
 import { toStructuredError } from './errors.js';
+import { type LargeFileConsent, withLargeFileScope } from './services/large-file.js';
 import { locationsNotice } from './services/locations.js';
 import { tools } from './tools/definitions.js';
 import { toolHandlers } from './tools/handlers.js';
@@ -37,6 +38,23 @@ Versions: an edit keeps the input's PDF version. Only ensure_pdfa "pdfa-4" / "pd
 
 For what the specification requires, ask pdf-spec-mcp. For whether a file meets it, ask pdf-verify-mcp.`;
 
+/**
+ * 基準を超える入力を承諾のうえで編集した応答に、そのことを書く（SPEC-WRITER-COMMON-ERRORS-019）。
+ * 最上位に `largeFile` を置き、`warnings` に 1 文を足す。基準以下の編集には何も足さない。
+ */
+function withLargeFile(result: unknown, largeFile: LargeFileConsent | undefined): unknown {
+  if (!largeFile || typeof result !== 'object' || result === null || Array.isArray(result)) {
+    return result;
+  }
+  const r = result as Record<string, unknown> & { warnings?: unknown };
+  const note =
+    `allowLargeFile: the input is ${largeFile.sizeBytes.toLocaleString('en-US')} bytes, over the ` +
+    `size limit of ${largeFile.limitBytes.toLocaleString('en-US')} bytes, and was edited in this ` +
+    `call only with the caller's consent (ceiling ${largeFile.ceilingBytes.toLocaleString('en-US')} bytes).`;
+  const warnings = Array.isArray(r.warnings) ? [...r.warnings, note] : [note];
+  return { largeFile, ...r, warnings };
+}
+
 export function buildServer(): McpServer {
   const server = new McpServer(
     {
@@ -61,9 +79,20 @@ export function buildServer(): McpServer {
       },
       async (args: unknown) => {
         try {
-          const result = await handler(args);
+          const allowLargeFile =
+            typeof args === 'object' &&
+            args !== null &&
+            (args as { allowLargeFile?: unknown }).allowLargeFile === true;
+          const { result, largeFile } = await withLargeFileScope(allowLargeFile, async () =>
+            handler(args),
+          );
           return {
-            content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }],
+            content: [
+              {
+                type: 'text' as const,
+                text: JSON.stringify(withLargeFile(result, largeFile), null, 2),
+              },
+            ],
           };
         } catch (error) {
           const structured = toStructuredError(error);

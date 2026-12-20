@@ -91,7 +91,9 @@ export interface ErrorDetail {
     // merge_pdfs の入力の合計が上限を超えた（SPEC-WRITER-COMMON-ERRORS-010）
     | 'TOTAL_INPUT_SIZE'
     // 読んでいるあいだに入力が変わった（SPEC-WRITER-COMMON-ERRORS-017）
-    | 'FILE_CHANGED';
+    | 'FILE_CHANGED'
+    // allowLargeFile でも天井を超える入力（SPEC-WRITER-COMMON-ERRORS-021）
+    | 'OVER_CEILING';
   /** フォームの引数の誤り: 引数で渡されたフィールドの名前（008） */
   field?: string;
   /** `UNKNOWN_FIELD`: 文書のフィールド（最初の `LIMITS.ERROR_DETAIL_MAX_ITEMS` 件。全体の数は `count`） */
@@ -104,6 +106,10 @@ export interface ErrorDetail {
   limitBytes?: number;
   /** `FILE_TOO_LARGE`: 上限を変える環境変数の名前 */
   envVar?: string;
+  /** `FILE_TOO_LARGE`: `allowLargeFile: true` で編集できる大きさの天井（020・021） */
+  ceilingBytes?: number;
+  /** `FILE_TOO_LARGE`（`OVER_CEILING`）: 天井を変える環境変数の名前（021） */
+  ceilingEnvVar?: string;
   /** 場所の規則（SPEC-WRITER-LOCATIONS）で断ったパスの引数の名前（配列の要素は `inputPaths/0`） */
   argument?: string;
   /** 場所の規則: 使える入力の置き場所（実際のパス） */
@@ -310,6 +316,19 @@ export function toStructuredError(error: unknown): WriterServiceError {
  * SPEC-WRITER-COMMON-ERRORS-003）。
  */
 export const NEXT_ACTIONS = {
+  /** 同じツールを `allowLargeFile: true` で呼び直す手（SPEC-WRITER-COMMON-ERRORS-020） */
+  allowLargeFile: (): NextAction => ({
+    action: 'allow_large_file',
+    reason:
+      'Call the same tool again with the same arguments and allowLargeFile: true to edit this input once without changing the server settings. Memory use grows with the input. Ask the user before doing so.',
+    example: { arguments: { allowLargeFile: true } },
+  }),
+  /** 天井を上げる手（SPEC-WRITER-COMMON-ERRORS-021） */
+  raiseSizeCeiling: (envVar: string, mib: number): NextAction => ({
+    action: 'raise_size_ceiling',
+    reason: `Set ${envVar} (in MiB) to at least the value in example.env where the server is started, restart the server, then call the same tool again.`,
+    example: { env: { [envVar]: String(mib) } },
+  }),
   preserveSignatures: (): NextAction => ({
     action: 'retry_with_preserveSignatures',
     reason:

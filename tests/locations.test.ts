@@ -408,7 +408,9 @@ describe('SPEC-WRITER-LOCATIONS-006 公開する引数は outputFile と outputF
   it('SPEC-WRITER-LOCATIONS-006 パスらしい引数は、すべて検査の一覧にある', async () => {
     const found = new Set<string>();
     for (const t of await listTools()) {
-      for (const name of Object.keys(t.inputSchema.properties ?? {})) {
+      for (const [name, schema] of Object.entries(t.inputSchema.properties ?? {})) {
+        // 真偽値は値がパスにならない（0.42.0 の allowLargeFile は名前に File を含む）
+        if ((schema as { type?: unknown }).type === 'boolean') continue;
         if (/path|dir|file|folder/i.test(name)) found.add(name);
       }
     }
