@@ -5,6 +5,7 @@
  */
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { NEXT_ACTIONS, PRESERVE_SIGNATURES_TOOLS } from '../src/errors.js';
 import { buildServer } from '../src/server.js';
 
 const EXPECTED_TOOLS: Record<string, string[]> = {
@@ -104,6 +105,16 @@ describe('tool registry (external spec)', () => {
     expect(rotation.type).toBe('number');
     expect(rotation.enum).toEqual([90, 180, 270]);
     expect(rotation.anyOf).toBeUndefined();
+  });
+
+  it('the SIGNED_PDF next action names every tool that takes preserveSignatures', () => {
+    const taking = listed
+      .filter((t) => 'preserveSignatures' in (t.inputSchema.properties ?? {}))
+      .map((t) => t.name)
+      .sort();
+    expect([...PRESERVE_SIGNATURES_TOOLS].sort()).toEqual(taking);
+    const reason = NEXT_ACTIONS.preserveSignatures().reason;
+    for (const name of taking) expect(reason).toContain(name);
   });
 
   it('calling a tool with invalid args returns a structured family error', async () => {

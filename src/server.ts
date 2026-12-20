@@ -42,14 +42,25 @@ For what the specification requires, ask pdf-spec-mcp. For whether a file meets 
  * 基準を超える入力を承諾のうえで編集した応答に、そのことを書く（SPEC-WRITER-COMMON-ERRORS-019）。
  * 最上位に `largeFile` を置き、`warnings` に 1 文を足す。基準以下の編集には何も足さない。
  */
-function withLargeFile(result: unknown, largeFile: LargeFileConsent | undefined): unknown {
+function withLargeFile(
+  result: unknown,
+  largeFile: LargeFileConsent | undefined,
+  toolName: string,
+): unknown {
   if (!largeFile || typeof result !== 'object' || result === null || Array.isArray(result)) {
     return result;
   }
   const r = result as Record<string, unknown> & { warnings?: unknown };
+  // 🔴 merge_pdfs の sizeBytes は入力の合計（SPEC-WRITER-COMMON-ERRORS-010）。0.42.0 は
+  //    1 つの入力の大きさのように「the input is」と書いていた
+  const subject =
+    toolName === 'merge_pdfs'
+      ? `the inputs total ${largeFile.sizeBytes.toLocaleString('en-US')} bytes`
+      : `the input is ${largeFile.sizeBytes.toLocaleString('en-US')} bytes`;
+  const edited = toolName === 'merge_pdfs' ? 'were merged' : 'was edited';
   const note =
-    `allowLargeFile: the input is ${largeFile.sizeBytes.toLocaleString('en-US')} bytes, over the ` +
-    `size limit of ${largeFile.limitBytes.toLocaleString('en-US')} bytes, and was edited in this ` +
+    `allowLargeFile: ${subject}, over the ` +
+    `size limit of ${largeFile.limitBytes.toLocaleString('en-US')} bytes, and ${edited} in this ` +
     `call only with the caller's consent (ceiling ${largeFile.ceilingBytes.toLocaleString('en-US')} bytes).`;
   const warnings = Array.isArray(r.warnings) ? [...r.warnings, note] : [note];
   return { largeFile, ...r, warnings };
@@ -90,7 +101,7 @@ export function buildServer(): McpServer {
             content: [
               {
                 type: 'text' as const,
-                text: JSON.stringify(withLargeFile(result, largeFile), null, 2),
+                text: JSON.stringify(withLargeFile(result, largeFile, tool.name), null, 2),
               },
             ],
           };

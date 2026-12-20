@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.42.1] - 2026-12-20
+
+### Fixed
+
+- **The `allowLargeFile` warning of `merge_pdfs` wrote the total as if it were one input** (#91).
+  - Symptom: `warnings` said "allowLargeFile: the input is N bytes, … and was edited", but for
+    `merge_pdfs` N is the total of the inputs (`largeFile.sizeBytes`, SPEC-WRITER-COMMON-ERRORS-010).
+  - Now `merge_pdfs` says "the inputs total N bytes, … and were merged". `largeFile` is unchanged.
+  - Why it was missed: the test checked only `largeFile.sizeBytes`, not the sentence.
+- **The `SIGNED_PDF` next action listed only 4 of the 9 tools that take `preserveSignatures`** (#92).
+  - Symptom: the reason of `retry_with_preserveSignatures` named `add_annotation`, `set_metadata`,
+    `add_bookmarks` and `tag_form_fields`, but `ensure_tagged`, `ensure_pdfa`, `attach_file`,
+    `stamp_page_numbers` and `add_watermark` take it too.
+  - Now the list comes from one constant, and `registry.test.ts` checks that it matches the tools
+    whose `tools/list` schema has `preserveSignatures`.
+  - Why it was missed: the sentence was written by hand when 4 tools supported it, and nothing
+    compared it with the schemas as tools were added.
+
 ## [0.42.0] - 2026-12-20
 
 Added `SPEC-WRITER-COMMON-ERRORS-019` to `-021`. OpenSpec change `two-stage-size-limit`
