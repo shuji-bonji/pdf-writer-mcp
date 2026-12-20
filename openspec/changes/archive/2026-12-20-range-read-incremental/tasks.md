@@ -22,7 +22,7 @@
 ## 4. 確かめる
 
 - [x] 4.1 大きな署名付きの検体（190 MiB 程度）で、`preserveSignatures: true` の `set_metadata` の最大の常駐メモリーを 0.38.0 と比べる
-- [ ] 4.2（未。実物の検体がクラウドに無い。record.md）実物の署名付きの検体（`selfmade-pades-lta.pdf`・`dss-pades-5sigs-doctimestamp.pdf`・veraPDF コーパスの `6-1-12-t01-pass-a.pdf`）で、012 の Scenario の数が変わらないことを確かめる（署名辞書がフィールドから辿れるか）。手元（Mac）で
-- [ ] 4.3（未。実物の署名を持つ検体が要る。record.md）出力を pdf-verify-mcp の `verify_signatures` で読み、元の署名の判定が 0.38.0 の出力と同じであることを確かめる
+- [x] 4.2（2026-12-20 Mac で実施。結果と差は record.md。dss の差は 0.39.0 の不具合で、`fix/count-signatures-after-recovery` で直した）実物の署名付きの検体（`selfmade-pades-lta.pdf`・`dss-pades-5sigs-doctimestamp.pdf`・veraPDF コーパスの `6-1-12-t01-pass-a.pdf`）で、012 の Scenario の数が変わらないことを確かめる（署名辞書がフィールドから辿れるか）。手元（Mac）で
+- [x] 4.3（2026-12-20 Mac で実施。編集できた 5 検体すべてで判定が同じ。record.md）出力を pdf-verify-mcp の `verify_signatures` で読み、元の署名の判定が 0.38.0 の出力と同じであることを確かめる
 - [x] 4.4 `npx openspec validate --all && npx spec-ids check` が通る
 - [x] 4.5 `openspec archive range-read-incremental --yes`

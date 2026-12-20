@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **`SIGNED_PDF` counted too few signatures in a file whose `/Prev` chain is broken.** 0.39.0
+  counted the signature fields before the cross-reference sections were recovered. In a file
+  whose last trailer has `/Prev 0` (or whose chain stops early otherwise), the last section
+  lists only the objects of the last revision, so the signature fields added in earlier
+  revisions could not be reached. On the real specimen `dss-pades-5sigs-doctimestamp.pdf`
+  (6 signatures), 0.39.0 reported `detail.byteRanges.found` 1 while 0.38.0 reported 6. The
+  signature fields are now counted on the recovered document (6 again). Editing with
+  `preserveSignatures: true` was not affected (the 6 signatures stayed valid in
+  `verify_signatures`). Without the flag, a file whose signature fields were all out of reach
+  would have been rewritten without `SIGNED_PDF` (the regression test is such a file); the dss
+  specimen was still refused, because 1 field was reachable. It was not caught because no test combined a
+  broken chain with signature fields; `tests/edit-open.test.ts` now does
+  (`SPEC-WRITER-COMMON-ERRORS-011`).
+
 ## [0.39.0] - 2026-12-20
 
 Added `SPEC-WRITER-INCREMENTAL-UPDATE-001` to `-004` and `SPEC-WRITER-COMMON-ERRORS-017`;
