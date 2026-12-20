@@ -315,6 +315,24 @@ export function toStructuredError(error: unknown): WriterServiceError {
  * 再試行に使う。値を変えない。`reason` は英語で書く（§2.3・F-10。
  * SPEC-WRITER-COMMON-ERRORS-003）。
  */
+/**
+ * `preserveSignatures`（増分更新で署名を残す）を受け取るツール（`SIGNED_PDF` の `next_actions` の文に使う）。
+ * 🔴 0.42.0 までは文に 4 つ（add_annotation / set_metadata / add_bookmarks / tag_form_fields）だけを
+ *    書いていて、後から対応したツールが抜けていた。`registry.test.ts` が、公開している引数と
+ *    この一覧が一致することを確かめる。
+ */
+export const PRESERVE_SIGNATURES_TOOLS = [
+  'add_annotation',
+  'set_metadata',
+  'add_bookmarks',
+  'tag_form_fields',
+  'ensure_tagged',
+  'ensure_pdfa',
+  'attach_file',
+  'stamp_page_numbers',
+  'add_watermark',
+] as const;
+
 export const NEXT_ACTIONS = {
   /** 同じツールを `allowLargeFile: true` で呼び直す手（SPEC-WRITER-COMMON-ERRORS-020） */
   allowLargeFile: (): NextAction => ({
@@ -333,8 +351,8 @@ export const NEXT_ACTIONS = {
     action: 'retry_with_preserveSignatures',
     reason:
       'The edit can be appended as an incremental update, which leaves the existing bytes ' +
-      'unchanged (ISO 32000-2 §12.8.1 NOTE 1). Supported by add_annotation / set_metadata / ' +
-      'add_bookmarks / tag_form_fields (tagged documents included). Add ' +
+      `unchanged (ISO 32000-2 §12.8.1 NOTE 1). Supported by ${PRESERVE_SIGNATURES_TOOLS.join(' / ')} ` +
+      '(tagged documents included; ensure_pdfa only when the PDF version stays the same). Add ' +
       '"preserveSignatures": true and call again.',
     example: { preserveSignatures: true },
   }),

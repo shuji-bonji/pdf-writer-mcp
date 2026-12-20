@@ -289,6 +289,9 @@ describe('SPEC-WRITER-COMMON-ERRORS-019 基準を超える入力は allowLargeFi
       consent: 'argument',
     });
     expect(res.body.warnings.join(' ')).toContain('allowLargeFile');
+    expect(res.body.warnings.join(' ')).toContain(
+      `the input is ${sizes.big.toLocaleString('en-US')} bytes`,
+    );
     expect((await written(res)).equals(await written(raised))).toBe(true);
   });
 
@@ -300,6 +303,12 @@ describe('SPEC-WRITER-COMMON-ERRORS-019 基準を超える入力は allowLargeFi
     });
     expect(res.isError, res.text).toBe(false);
     expect(res.body.largeFile.sizeBytes).toBe(sizes.halfA + sizes.halfB);
+    // warnings の文も合計として書く（0.42.0 は 1 つの入力のように「the input is」と書いていた）
+    const note = (res.body.warnings as string[]).find((w) => w.startsWith('allowLargeFile'));
+    expect(note).toContain(
+      `the inputs total ${(sizes.halfA + sizes.halfB).toLocaleString('en-US')} bytes`,
+    );
+    expect(note).not.toContain('the input is');
   });
 
   it('SPEC-WRITER-COMMON-ERRORS-019 承諾は次の呼び出しに持ち越さない', async () => {
