@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.42.2] - 2026-12-20
 
 Added `SPEC-WRITER-FORM-OPTIONS-001`. OpenSpec change `inherit-button-opt` (pdf-reader-mcp#130).
 
