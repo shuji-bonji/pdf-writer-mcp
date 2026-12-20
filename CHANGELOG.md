@@ -19,9 +19,10 @@ change `lift-size-limit-incremental` (spec PRs #85 and #86, pdf-agent-stack#74).
   - The other editing tools keep the limit, `preserveSignatures` or not. `stamp_page_numbers`,
     `add_watermark` and `ensure_tagged` rewrite page content streams, `ensure_pdfa` rebuilds the
     whole document, and `tag_form_fields` was not measured.
-  - Needs normativepdf with change `scan-without-stream-data` (normativepdf#20). With normativepdf
-    0.13.0, `allocate` and the page-tree check read every stream, so these tools used about 500 MiB
-    on a 199 MiB input although the input was opened in parts.
+  - normativepdf 0.13.0 → 0.13.1 (change `scan-without-stream-data`). With 0.13.0, `allocate` and
+    the page-tree check read every stream, so these tools used about 500 MiB on a 199 MiB input
+    although the input was opened in parts. Measured with 0.13.1 (limit set to 1 MiB): 98–108 MiB
+    on a 199 MiB input of 2,000 images and on a 157 MiB input with one 150 MiB content stream.
 
 ### Corrected
 
