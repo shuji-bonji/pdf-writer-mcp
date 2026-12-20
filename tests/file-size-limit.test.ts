@@ -12,11 +12,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { MAX_FILE_SIZE_ENV, maxInputPdfBytes } from '../src/constants.js';
+import {
+  MAX_FILE_SIZE_CEILING_ENV,
+  MAX_FILE_SIZE_ENV,
+  maxInputPdfBytes,
+  maxInputPdfCeilingBytes,
+} from '../src/constants.js';
 import { buildServer } from '../src/server.js';
 
 const MIB = 1024 * 1024;
 const saved = process.env[MAX_FILE_SIZE_ENV];
+const savedCeiling = process.env[MAX_FILE_SIZE_CEILING_ENV];
 
 // biome-ignore lint/suspicious/noExplicitAny: エラーの本文を項目ごとに見る
 type Body = any;
@@ -118,7 +124,15 @@ beforeAll(async () => {
   sizes.halfB = (await stat(files.halfB)).size;
 });
 
-afterEach(() => setLimit(saved));
+function setCeiling(value: string | undefined) {
+  if (value === undefined) delete process.env[MAX_FILE_SIZE_CEILING_ENV];
+  else process.env[MAX_FILE_SIZE_CEILING_ENV] = value;
+}
+
+afterEach(() => {
+  setLimit(saved);
+  setCeiling(savedCeiling);
+});
 
 describe('SPEC-WRITER-COMMON-ERRORS-009 入力の PDF の大きさの上限は環境変数で変えられ、FILE_TOO_LARGE は大きさと上限と変え方を書く', () => {
   it('対照: 設定が無いとき、1.2 MiB の PDF は編集できる', async () => {
@@ -134,10 +148,12 @@ describe('SPEC-WRITER-COMMON-ERRORS-009 入力の PDF の大きさの上限は�
     expect(res.isError).toBe(true);
     expect(res.body.code).toBe('FILE_TOO_LARGE');
     expect(res.body.retryable).toBe(true);
+    // 0.42.0 から天井（allowLargeFile で編集できる大きさ）も書く（COMMON-ERRORS-020）
     expect(res.body.detail).toEqual({
       sizeBytes: sizes.big,
       limitBytes: 1048576,
       envVar: 'PDF_WRITER_MAX_FILE_SIZE_MB',
+      ceilingBytes: 1073741824,
     });
     expect(res.body.error).toContain('1,048,576 bytes (1 MiB)');
     expect(res.body.error).toContain(`${sizes.big.toLocaleString('en-US')} bytes`);
@@ -152,7 +168,13 @@ describe('SPEC-WRITER-COMMON-ERRORS-009 入力の PDF の大きさの上限は�
     expect(res.body.code).toBe('FILE_TOO_LARGE');
     expect(res.body.error).toContain('1,048,577 bytes');
     expect(res.body.error).toContain('1,048,576 bytes');
+    // 0.42.0 から raise_size_limit の前に allow_large_file（COMMON-ERRORS-020）
     expect(res.body.next_actions).toEqual([
+      {
+        action: 'allow_large_file',
+        reason: expect.stringContaining('allowLargeFile'),
+        example: { arguments: { allowLargeFile: true } },
+      },
       {
         action: 'raise_size_limit',
         reason: expect.stringContaining('PDF_WRITER_MAX_FILE_SIZE_MB'),
@@ -168,7 +190,10 @@ describe('SPEC-WRITER-COMMON-ERRORS-009 入力の PDF の大きさの上限は�
   it('SPEC-WRITER-COMMON-ERRORS-009 案内された値にすると同じ PDF を編集できる', async () => {
     setLimit('1');
     const refused = await call('set_metadata', { inputPath: files.big, title: 't' });
-    setLimit(refused.body.next_actions[0].example.env.PDF_WRITER_MAX_FILE_SIZE_MB);
+    const raise = (refused.body.next_actions as Body[]).find(
+      (a) => a.action === 'raise_size_limit',
+    );
+    setLimit(raise.example.env.PDF_WRITER_MAX_FILE_SIZE_MB);
     const res = await call('set_metadata', { inputPath: files.big, title: 't' });
     expect(res.isError, res.text).toBe(false);
     expect(res.wrote).toBe(true);
@@ -200,6 +225,7 @@ describe('SPEC-WRITER-COMMON-ERRORS-010 merge_pdfs は入力の大きさの合�
       sizeBytes: sizes.halfA + sizes.halfB,
       limitBytes: 1048576,
       envVar: 'PDF_WRITER_MAX_FILE_SIZE_MB',
+      ceilingBytes: 1073741824,
     });
     expect(res.body.error).toContain('The 2 input files total');
     expect(res.body.error).toContain(
@@ -231,5 +257,183 @@ describe('SPEC-WRITER-COMMON-ERRORS-002 retryable は code ごとに 1 つの値
     const res = await call('rotate_pages', { inputPath: files.big, rotation: 90 });
     expect(res.body.code).toBe('FILE_TOO_LARGE');
     expect(res.body.retryable).toBe(true);
+  });
+});
+
+/** 出力のファイルの中身（比べるため） */
+async function written(res: { body: Body }): Promise<Buffer> {
+  const { readFile } = await import('node:fs/promises');
+  return readFile(res.body.path);
+}
+
+describe('SPEC-WRITER-COMMON-ERRORS-019 基準を超える入力は allowLargeFile で 1 回ごとに承諾して編集する', () => {
+  it('SPEC-WRITER-COMMON-ERRORS-019 allowLargeFile を付けると基準を超える入力を編集する', async () => {
+    // 対照: 基準を上げて同じ引数で書いた出力
+    setLimit('2');
+    const raised = await call('rotate_pages', { inputPath: files.big, rotation: 90 });
+    expect(raised.isError, raised.text).toBe(false);
+    expect(raised.body).not.toHaveProperty('largeFile');
+
+    setLimit('1');
+    const res = await call('rotate_pages', {
+      inputPath: files.big,
+      rotation: 90,
+      allowLargeFile: true,
+    });
+    expect(res.isError, res.text).toBe(false);
+    expect(res.wrote).toBe(true);
+    expect(res.body.largeFile).toEqual({
+      sizeBytes: sizes.big,
+      limitBytes: 1048576,
+      ceilingBytes: 1073741824,
+      consent: 'argument',
+    });
+    expect(res.body.warnings.join(' ')).toContain('allowLargeFile');
+    expect((await written(res)).equals(await written(raised))).toBe(true);
+  });
+
+  it('SPEC-WRITER-COMMON-ERRORS-019 merge_pdfs は合計に当てる', async () => {
+    setLimit('1');
+    const res = await call('merge_pdfs', {
+      inputPaths: [files.halfA, files.halfB],
+      allowLargeFile: true,
+    });
+    expect(res.isError, res.text).toBe(false);
+    expect(res.body.largeFile.sizeBytes).toBe(sizes.halfA + sizes.halfB);
+  });
+
+  it('SPEC-WRITER-COMMON-ERRORS-019 承諾は次の呼び出しに持ち越さない', async () => {
+    setLimit('1');
+    const allowed = await call('rotate_pages', {
+      inputPath: files.big,
+      rotation: 90,
+      allowLargeFile: true,
+    });
+    expect(allowed.isError, allowed.text).toBe(false);
+    const res = await call('rotate_pages', { inputPath: files.big, rotation: 90 });
+    expect(res.body.code).toBe('FILE_TOO_LARGE');
+    expect(res.wrote).toBe(false);
+  });
+
+  it('SPEC-WRITER-COMMON-ERRORS-019 基準以下の編集には largeFile を置かない', async () => {
+    setLimit('1');
+    const res = await call('rotate_pages', {
+      inputPath: files.small,
+      rotation: 90,
+      allowLargeFile: true,
+    });
+    expect(res.isError, res.text).toBe(false);
+    expect(res.body).not.toHaveProperty('largeFile');
+  });
+
+  it('SPEC-WRITER-COMMON-ERRORS-019 範囲ごとに読まない増分更新・ページの複製の編集にも当たる', async () => {
+    setLimit('1');
+    for (const [tool, args] of [
+      ['set_metadata', { title: 't' }],
+      ['extract_pages', { pages: '1' }],
+    ] as const) {
+      const res = await call(tool, { inputPath: files.big, ...args, allowLargeFile: true });
+      expect(res.isError, `${tool}: ${res.text}`).toBe(false);
+      expect(res.body.largeFile?.sizeBytes, tool).toBe(sizes.big);
+    }
+  });
+
+  it('SPEC-WRITER-COMMON-ERRORS-019 入力を開く編集のツールは allowLargeFile を受け取る', async () => {
+    const { tools } = await client.listTools();
+    for (const tool of tools) {
+      const properties = Object.keys(tool.inputSchema.properties ?? {});
+      const opensInput = properties.includes('inputPath') || properties.includes('inputPaths');
+      expect(properties.includes('allowLargeFile'), tool.name).toBe(opensInput);
+    }
+  });
+});
+
+describe('SPEC-WRITER-COMMON-ERRORS-020 allowLargeFile が無いときの FILE_TOO_LARGE は、呼び直す手を先に案内する', () => {
+  it('SPEC-WRITER-COMMON-ERRORS-020 呼び直す手を先に案内する', async () => {
+    setLimit('1');
+    const res = await call('rotate_pages', { inputPath: files.big, rotation: 90 });
+    expect(res.body.code).toBe('FILE_TOO_LARGE');
+    expect((res.body.next_actions as Body[]).map((a) => a.action)).toEqual([
+      'allow_large_file',
+      'raise_size_limit',
+    ]);
+    expect(res.body.next_actions[0].example).toEqual({ arguments: { allowLargeFile: true } });
+    expect(res.body.detail.ceilingBytes).toBe(1073741824);
+    expect(res.wrote).toBe(false);
+  });
+});
+
+describe('SPEC-WRITER-COMMON-ERRORS-021 天井は環境変数で決め、allowLargeFile でも超えない', () => {
+  it('SPEC-WRITER-COMMON-ERRORS-021 天井を超える入力は allowLargeFile でも断る', async () => {
+    setLimit('1');
+    setCeiling('1');
+    const res = await call('rotate_pages', {
+      inputPath: files.big,
+      rotation: 90,
+      allowLargeFile: true,
+    });
+    expect(res.isError).toBe(true);
+    expect(res.body.code).toBe('FILE_TOO_LARGE');
+    expect(res.body.retryable).toBe(true);
+    expect(res.body.detail).toEqual({
+      reason: 'OVER_CEILING',
+      sizeBytes: sizes.big,
+      limitBytes: 1048576,
+      envVar: 'PDF_WRITER_MAX_FILE_SIZE_MB',
+      ceilingBytes: 1048576,
+      ceilingEnvVar: 'PDF_WRITER_MAX_FILE_SIZE_CEILING_MB',
+    });
+    const actions = res.body.next_actions as Body[];
+    expect(actions.map((a) => a.action)).toEqual(['raise_size_ceiling']);
+    expect(actions[0].example).toEqual({ env: { PDF_WRITER_MAX_FILE_SIZE_CEILING_MB: '2' } });
+    expect(res.wrote).toBe(false);
+  });
+
+  it('SPEC-WRITER-COMMON-ERRORS-021 merge_pdfs の合計が天井を超えるときも OVER_CEILING', async () => {
+    setLimit('1');
+    setCeiling('1');
+    const res = await call('merge_pdfs', {
+      inputPaths: [files.halfA, files.halfB],
+      allowLargeFile: true,
+    });
+    expect(res.body.code).toBe('FILE_TOO_LARGE');
+    expect(res.body.detail.reason).toBe('OVER_CEILING');
+    expect(res.body.detail.argument).toBe('inputPaths');
+    expect(res.body.detail.sizeBytes).toBe(sizes.halfA + sizes.halfB);
+    expect(res.body.error).toContain('The 2 input files total');
+    expect(res.wrote).toBe(false);
+  });
+
+  it('SPEC-WRITER-COMMON-ERRORS-021 案内された天井にすると編集できる', async () => {
+    setLimit('1');
+    setCeiling('1');
+    const refused = await call('rotate_pages', {
+      inputPath: files.big,
+      rotation: 90,
+      allowLargeFile: true,
+    });
+    setCeiling(refused.body.next_actions[0].example.env.PDF_WRITER_MAX_FILE_SIZE_CEILING_MB);
+    const res = await call('rotate_pages', {
+      inputPath: files.big,
+      rotation: 90,
+      allowLargeFile: true,
+    });
+    expect(res.isError, res.text).toBe(false);
+  });
+
+  it('SPEC-WRITER-COMMON-ERRORS-021 設定が無いときの天井は 1 GiB', () => {
+    setLimit(undefined);
+    setCeiling(undefined);
+    expect(maxInputPdfCeilingBytes()).toBe(1073741824);
+    for (const value of ['abc', '0', '-5', '']) {
+      setCeiling(value);
+      expect(maxInputPdfCeilingBytes(), JSON.stringify(value)).toBe(1073741824);
+    }
+  });
+
+  it('SPEC-WRITER-COMMON-ERRORS-021 基準より小さい天井は基準にそろえる', () => {
+    setLimit('300');
+    setCeiling('100');
+    expect(maxInputPdfCeilingBytes()).toBe(314572800);
   });
 });

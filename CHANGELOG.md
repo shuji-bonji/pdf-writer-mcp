@@ -2,6 +2,37 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+Added `SPEC-WRITER-COMMON-ERRORS-019` to `-021`. OpenSpec change `two-stage-size-limit`
+(spec PR #89, pdf-agent-stack#74).
+
+### Added
+
+- **`allowLargeFile` edits an input over the size limit in one call, up to a ceiling** (019, 021).
+  - Before: an input over `PDF_WRITER_MAX_FILE_SIZE_MB` (default 200 MiB) could be edited only
+    after changing the configuration that starts the server and starting it again (except the
+    four range-read incremental edits of 0.41.0, which are not limited).
+  - Now every editing tool that opens an input PDF accepts `allowLargeFile` (boolean, default
+    `false`). With `true`, such an input is edited if it is not over the ceiling,
+    `PDF_WRITER_MAX_FILE_SIZE_CEILING_MB` (MiB, default 1,024; a value below the limit is raised
+    to it). `merge_pdfs` compares the total of its inputs. The consent applies to that call only.
+  - The response carries `largeFile: { sizeBytes, limitBytes, ceilingBytes, consent: "argument" }`
+    at the top and a sentence in `warnings`. An edit within the limit carries neither.
+  - An input over the ceiling is refused before its content is read, with `FILE_TOO_LARGE`,
+    `detail.reason: "OVER_CEILING"`, `ceilingBytes`, `ceilingEnvVar`, and `next_actions`
+    `raise_size_ceiling`. For `merge_pdfs` the reason is also `OVER_CEILING`, with
+    `detail.argument: "inputPaths"` and "The N input files total" in `error`.
+  - Still not done: asking the user from the server (MCP elicitation). The caller asks.
+
+### Changed
+
+- **`FILE_TOO_LARGE` offers `allow_large_file` first** (020): `next_actions` is
+  `allow_large_file` (`example.arguments` `{ "allowLargeFile": true }`), then
+  `raise_size_limit`, and `detail` carries `ceilingBytes`.
+- The test of `SPEC-WRITER-LOCATIONS-006` that lists path-like arguments by name skips boolean
+  arguments, since `allowLargeFile` contains "File" but never holds a path.
+
 ## [0.41.0] - 2026-12-20
 
 Added `SPEC-WRITER-INCREMENTAL-UPDATE-005`; modified `SPEC-WRITER-COMMON-ERRORS-009`. OpenSpec

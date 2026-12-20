@@ -46,11 +46,18 @@ import {
   readXrefSectionAt,
   type XrefEntry,
 } from 'normativepdf';
-import { MAX_FILE_SIZE_ENV, MIB, maxInputPdfBytes } from '../constants.js';
+import {
+  MAX_FILE_SIZE_CEILING_ENV,
+  MAX_FILE_SIZE_ENV,
+  MIB,
+  maxInputPdfBytes,
+  maxInputPdfCeilingBytes,
+} from '../constants.js';
 import { NEXT_ACTIONS, PdfWriterError } from '../errors.js';
 import type { CommonEditOptions } from '../types/index.js';
 import { logger } from '../utils/logger.js';
 import { type FileByteSource, openFileByteSource } from './file-byte-source.js';
+import { largeFileAllowed, recordLargeFile } from './large-file.js';
 import {
   type ByteRangeCounts,
   type ByteView,
@@ -322,8 +329,10 @@ export function fileTooLargeError(params: {
   sizeBytes: number;
   limitBytes: number;
   totalOf?: number;
+  /** `allowLargeFile: true` で編集できる天井（020）。渡すと `allow_large_file` を先に案内する */
+  ceilingBytes?: number;
 }): PdfWriterError {
-  const { sizeBytes, limitBytes, totalOf } = params;
+  const { sizeBytes, limitBytes, totalOf, ceilingBytes } = params;
   const enough = Math.ceil(sizeBytes / MIB);
   const subject = totalOf === undefined ? 'The file is' : `The ${totalOf} input files total`;
   return new PdfWriterError(
@@ -339,8 +348,12 @@ export function fileTooLargeError(params: {
         `twice its size${totalOf === undefined ? '' : '; for merge_pdfs, twice the total of the inputs'}). ` +
         'set_metadata, add_annotation, add_bookmarks and attach_file with preserveSignatures: true ' +
         'and outputFile read the input in parts, do not hold it whole and are not limited by size ' +
-        '(unless the cross-reference chain has to be recovered).',
+        '(unless the cross-reference chain has to be recovered).' +
+        (ceilingBytes === undefined
+          ? ''
+          : ` To edit it once without restarting, call the same tool again with allowLargeFile: true (inputs up to ${formatSize(ceilingBytes)}).`),
       next_actions: [
+        ...(ceilingBytes === undefined ? [] : [NEXT_ACTIONS.allowLargeFile()]),
         {
           action: 'raise_size_limit',
           reason:
@@ -356,9 +369,69 @@ export function fileTooLargeError(params: {
         sizeBytes,
         limitBytes,
         envVar: MAX_FILE_SIZE_ENV,
+        ...(ceilingBytes === undefined ? {} : { ceilingBytes }),
       },
     },
   );
+}
+
+/**
+ * `allowLargeFile: true` でも天井を超える入力（SPEC-WRITER-COMMON-ERRORS-021）。
+ * `next_actions` は `raise_size_ceiling` だけ。`merge_pdfs` の合計でも `reason` は `OVER_CEILING`
+ * にし、合計であることは `error` と `detail.argument` で示す。
+ */
+export function overCeilingError(params: {
+  sizeBytes: number;
+  limitBytes: number;
+  ceilingBytes: number;
+  totalOf?: number;
+}): PdfWriterError {
+  const { sizeBytes, limitBytes, ceilingBytes, totalOf } = params;
+  const enough = Math.ceil(sizeBytes / MIB);
+  const subject = totalOf === undefined ? 'The file is' : `The ${totalOf} input files total`;
+  return new PdfWriterError(
+    `${subject} ${formatSize(sizeBytes)}, over this server's ceiling of ${formatSize(ceilingBytes)} for edits with allowLargeFile.`,
+    'FILE_TOO_LARGE',
+    {
+      hint:
+        'allowLargeFile edits an input over the size limit only up to this ceiling. The ceiling ' +
+        "is this server's own setting, not a limit of the PDF format (ISO 32000-2 Annex C). To " +
+        `edit ${totalOf === undefined ? 'this file' : 'these files together'}, set the environment ` +
+        `variable ${MAX_FILE_SIZE_CEILING_ENV} (in MiB) to ${enough} or more in the configuration ` +
+        'that starts this server, then start the server again.',
+      next_actions: [NEXT_ACTIONS.raiseSizeCeiling(MAX_FILE_SIZE_CEILING_ENV, enough)],
+      detail: {
+        reason: 'OVER_CEILING',
+        ...(totalOf === undefined ? {} : { argument: 'inputPaths' }),
+        sizeBytes,
+        limitBytes,
+        envVar: MAX_FILE_SIZE_ENV,
+        ceilingBytes,
+        ceilingEnvVar: MAX_FILE_SIZE_CEILING_ENV,
+      },
+    },
+  );
+}
+
+/**
+ * 入力の大きさ（`merge_pdfs` では合計）を基準と比べる（SPEC-WRITER-COMMON-ERRORS-009・010・019〜021）。
+ *
+ * - 基準以下なら何もしない
+ * - いまの呼び出しが `allowLargeFile: true` で天井以下なら、承諾のうえで編集することを書いて通す
+ * - `allowLargeFile: true` でも天井を超えるなら `OVER_CEILING` で断る
+ * - `allowLargeFile` が無ければ、`allow_large_file` を先に案内して断る
+ */
+export function checkInputSize(sizeBytes: number, totalOf?: number): void {
+  const limitBytes = maxInputPdfBytes();
+  if (sizeBytes <= limitBytes) return;
+  const ceilingBytes = maxInputPdfCeilingBytes();
+  if (!largeFileAllowed()) {
+    throw fileTooLargeError({ sizeBytes, limitBytes, totalOf, ceilingBytes });
+  }
+  if (sizeBytes > ceilingBytes) {
+    throw overCeilingError({ sizeBytes, limitBytes, ceilingBytes, totalOf });
+  }
+  recordLargeFile({ sizeBytes, limitBytes, ceilingBytes, consent: 'argument' });
 }
 
 /**
@@ -384,14 +457,12 @@ export async function openForEdit(
   //    断らない（SPEC-WRITER-INCREMENTAL-UPDATE-005。pdf-agent-stack#74）。全体を読む回復読みの前に
   //    比べ直す
   const size = await fileSize(absPath);
-  const limit = maxInputPdfBytes();
   const rangeRead =
     opts.rangeReadWithoutSizeLimit === true &&
     opts.preserveSignatures === true &&
     !!opts.outputPath &&
     !opts.returnBase64;
-  if (!rangeRead && size !== null && size > limit)
-    throw fileTooLargeError({ sizeBytes: size, limitBytes: limit });
+  if (!rangeRead && size !== null) checkInputSize(size);
   // SPEC-WRITER-INCREMENTAL-UPDATE-001: 増分更新の編集は、入力を範囲ごとに読む
   let input: ByteInput;
   let source: FileByteSource | null = null;
@@ -409,9 +480,7 @@ export async function openForEdit(
   }
   const length = input instanceof Uint8Array ? input.byteLength : input.length;
   // stat と読みのあいだにファイルが大きくなった場合の保険
-  if (!rangeRead && length > limit) {
-    throw fileTooLargeError({ sizeBytes: length, limitBytes: limit });
-  }
+  if (!rangeRead) checkInputSize(length);
 
   // 🔴 SPEC-WRITER-COMMON-ERRORS-004（#10・F-21）: 暗号化を署名より先に確かめる。
   // 0.23.x は署名を先に見て SIGNED_PDF と preserveSignatures の再試行を案内し、
@@ -473,7 +542,7 @@ export async function openForEdit(
   // 壊れた文書だけの道なので、範囲ごとに読まず、全体を読む（ファイル全体から `startxref` を拾う。
   // 変更 range-read-incremental の「変えないもの」）
   // SPEC-WRITER-INCREMENTAL-UPDATE-005: 範囲ごとに読んでいた入力も、ここで全体を読むので上限を当てる
-  if (length > limit) throw fileTooLargeError({ sizeBytes: length, limitBytes: limit });
+  checkInputSize(length);
   const bytes = input instanceof Uint8Array ? input : input.read(0, length);
   source?.assertUnchanged();
   const entriesBefore = editor.base.xref.size;

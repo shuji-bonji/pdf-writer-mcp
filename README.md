@@ -352,12 +352,17 @@ An input PDF larger than 200 MiB is refused with `FILE_TOO_LARGE` before its con
   "code": "FILE_TOO_LARGE",
   "retryable": true,
   "hint": "…set the environment variable PDF_WRITER_MAX_FILE_SIZE_MB (in MiB) to 201 or more…",
-  "next_actions": [{ "action": "raise_size_limit", "reason": "…", "example": { "env": { "PDF_WRITER_MAX_FILE_SIZE_MB": "201" } } }],
-  "detail": { "sizeBytes": 209716037, "limitBytes": 209715200, "envVar": "PDF_WRITER_MAX_FILE_SIZE_MB" }
+  "next_actions": [
+    { "action": "allow_large_file", "reason": "…", "example": { "arguments": { "allowLargeFile": true } } },
+    { "action": "raise_size_limit", "reason": "…", "example": { "env": { "PDF_WRITER_MAX_FILE_SIZE_MB": "201" } } }
+  ],
+  "detail": { "sizeBytes": 209716037, "limitBytes": 209715200, "envVar": "PDF_WRITER_MAX_FILE_SIZE_MB", "ceilingBytes": 1073741824 }
 }
 ```
 
 When `merge_pdfs` refuses the total, `detail` also has `reason: "TOTAL_INPUT_SIZE"` and `argument: "inputPaths"`, and `sizeBytes` is the total. An edit holds the whole input in memory: a 199 MiB specimen took 512–530 MiB of resident memory, and merging two of them 925 MiB (measured on 0.35.1 with only the limit constant changed; signed documents, Tagged PDF and `returnBase64` were not measured). Through 0.35.x the limit was a fixed 100 MiB per file, `retryable` was `false`, and `merge_pdfs` did not limit the total. The attachment limit of `attach_file` (100 MiB) is unchanged.
+
+**`allowLargeFile` edits an input over the limit in one call (v0.42.0).** Every editing tool that opens an input PDF accepts `allowLargeFile` (default `false`). With `true`, an input over `PDF_WRITER_MAX_FILE_SIZE_MB` is edited if it is not over the ceiling `PDF_WRITER_MAX_FILE_SIZE_CEILING_MB` (in MiB, default 1024; a value below the limit is raised to it). `merge_pdfs` compares the total. The consent applies to that call only. The response then carries `largeFile: { sizeBytes, limitBytes, ceilingBytes, consent: "argument" }` at the top and a sentence in `warnings`. Without `allowLargeFile`, `FILE_TOO_LARGE` offers `allow_large_file` first and has `detail.ceilingBytes`. An input over the ceiling is refused with `detail.reason: "OVER_CEILING"`, `ceilingBytes`, `ceilingEnvVar`, and `next_actions` `raise_size_ceiling` only. Memory still grows with the input (see above); ask the user before passing `allowLargeFile: true`.
 
 ### Form arguments that do not match the document (v0.36.0)
 

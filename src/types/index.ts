@@ -121,6 +121,8 @@ export interface CommonEditOptions {
   returnBase64?: boolean;
   /** 署名済み PDF（/ByteRange 検知）でも編集を続行するか。既定 false */
   allowBreakingSignatures?: boolean;
+  /** 基準を超える入力を、この 1 回に限り天井まで編集するか（SPEC-WRITER-COMMON-ERRORS-019）。既定 false */
+  allowLargeFile?: boolean;
 }
 
 export interface SetMetadataArgs extends CommonEditOptions, PreservableEditOptions {

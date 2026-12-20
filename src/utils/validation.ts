@@ -149,6 +149,12 @@ export const commonEditShape = {
         'Set true to rewrite the whole file anyway, which invalidates the signatures: the signature ' +
         'dictionaries stay in the output, but the bytes their /ByteRange pointed to are rewritten.',
     ),
+  allowLargeFile: z
+    .boolean()
+    .optional()
+    .describe(
+      'true edits an input over the size limit (PDF_WRITER_MAX_FILE_SIZE_MB) in this call only, up to the ceiling (PDF_WRITER_MAX_FILE_SIZE_CEILING_MB, default 1024 MiB). Memory grows with the input. Ask the user first. Default false.',
+    ),
 } as const;
 
 const inputPath = zPath.describe('Absolute path of the target PDF.');
@@ -254,6 +260,7 @@ export const splitPdfShape = {
     .optional()
     .describe('Output filename prefix (no folder separators). Default "<input name>-part".'),
   allowBreakingSignatures: commonEditShape.allowBreakingSignatures,
+  allowLargeFile: commonEditShape.allowLargeFile,
 } as const;
 
 export const extractPagesShape = {
