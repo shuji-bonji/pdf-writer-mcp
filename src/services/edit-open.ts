@@ -371,9 +371,12 @@ export async function openForEdit(
   const absPath = resolve(filePath);
   // 🔴 大きさは、中身を読む前に比べる（SPEC-WRITER-COMMON-ERRORS-009）。0.35.x までは全体を
   //    読んでから比べていて、上限を超えるファイルも断る前にメモリーに載っていた
+  //    ただし、範囲ごとに読む増分更新（出力のパスに書き、base64 で返さない）は、大きさで断らない
+  //    （SPEC-WRITER-INCREMENTAL-UPDATE-005。pdf-agent-stack#74）。全体を読む回復読みの前に比べ直す
   const size = await fileSize(absPath);
   const limit = maxInputPdfBytes();
-  if (size !== null && size > limit)
+  const rangeRead = opts.preserveSignatures === true && !!opts.outputPath && !opts.returnBase64;
+  if (!rangeRead && size !== null && size > limit)
     throw fileTooLargeError({ sizeBytes: size, limitBytes: limit });
   // SPEC-WRITER-INCREMENTAL-UPDATE-001: 増分更新の編集は、入力を範囲ごとに読む
   let input: ByteInput;
@@ -392,7 +395,7 @@ export async function openForEdit(
   }
   const length = input instanceof Uint8Array ? input.byteLength : input.length;
   // stat と読みのあいだにファイルが大きくなった場合の保険
-  if (length > limit) {
+  if (!rangeRead && length > limit) {
     throw fileTooLargeError({ sizeBytes: length, limitBytes: limit });
   }
 
@@ -455,6 +458,8 @@ export async function openForEdit(
   // --- 回復読み ---
   // 壊れた文書だけの道なので、範囲ごとに読まず、全体を読む（ファイル全体から `startxref` を拾う。
   // 変更 range-read-incremental の「変えないもの」）
+  // SPEC-WRITER-INCREMENTAL-UPDATE-005: 範囲ごとに読んでいた入力も、ここで全体を読むので上限を当てる
+  if (length > limit) throw fileTooLargeError({ sizeBytes: length, limitBytes: limit });
   const bytes = input instanceof Uint8Array ? input : input.read(0, length);
   source?.assertUnchanged();
   const entriesBefore = editor.base.xref.size;

@@ -229,3 +229,67 @@ describe('SPEC-WRITER-COMMON-ERRORS-017 読んでいるあいだに入力が変�
     expect(result.incremental).toBe(true);
   });
 });
+
+describe('SPEC-WRITER-INCREMENTAL-UPDATE-005 範囲ごとに読む増分更新は、大きさの上限で断らない', () => {
+  const savedLimit = process.env.PDF_WRITER_MAX_FILE_SIZE_MB;
+  const withLimit = async <T>(mb: string | undefined, run: () => Promise<T>): Promise<T> => {
+    if (mb === undefined) delete process.env.PDF_WRITER_MAX_FILE_SIZE_MB;
+    else process.env.PDF_WRITER_MAX_FILE_SIZE_MB = mb;
+    try {
+      return await run();
+    } finally {
+      if (savedLimit === undefined) delete process.env.PDF_WRITER_MAX_FILE_SIZE_MB;
+      else process.env.PDF_WRITER_MAX_FILE_SIZE_MB = savedLimit;
+    }
+  };
+
+  it('SPEC-WRITER-INCREMENTAL-UPDATE-005 上限を超える署名付きの PDF に増分更新を足す', async () => {
+    const { path, bytes } = await signedPdf('over-limit.pdf', { padding: 1536 * 1024 });
+    expect(bytes.length).toBeGreaterThan(1024 * 1024);
+    const outputPath = join(dir, 'over-limit-out.pdf');
+    const result = await withLimit('1', () => EDITS.set_metadata(path, { outputPath }));
+    expect(result.incremental).toBe(true);
+    // 上限を上げて同じ引数で書いた出力と同じ
+    const raisedPath = join(dir, 'over-limit-raised.pdf');
+    await withLimit('10', () => EDITS.set_metadata(path, { outputPath: raisedPath }));
+    expect(Buffer.compare(await readFile(outputPath), await readFile(raisedPath))).toBe(0);
+  });
+
+  it('SPEC-WRITER-INCREMENTAL-UPDATE-005 base64 で返すときは上限で断る', async () => {
+    const { path } = await signedPdf('over-limit-b64.pdf', { padding: 1536 * 1024 });
+    const outputPath = join(dir, 'over-limit-b64-out.pdf');
+    await expect(
+      withLimit('1', () => EDITS.set_metadata(path, { outputPath, returnBase64: true })),
+    ).rejects.toMatchObject({
+      code: 'FILE_TOO_LARGE',
+      options: { detail: { limitBytes: 1048576 } },
+    });
+    expect(existsSync(outputPath)).toBe(false);
+  });
+
+  it('SPEC-WRITER-INCREMENTAL-UPDATE-005 鎖が切れた文書は回復読みの前に上限で断る', async () => {
+    const { bytes } = await signedPdf('over-limit-chain-base.pdf', { padding: 1536 * 1024 });
+    // 最後の節を /Prev 0 で足して鎖を切る（最新の節はオブジェクト 100 しか載せない）
+    const head = Buffer.from(bytes);
+    const root = [...head.toString('latin1').matchAll(/\/Root (\d+ \d+ R)/g)].at(-1)?.[1];
+    let tail = '100 0 obj\n<< /Type /Nothing >>\nendobj\n';
+    const objOffset = head.length;
+    const xrefOffset = head.length + tail.length;
+    const entry = (offset: number, gen: number, type: string) =>
+      `${String(offset).padStart(10, '0')} ${String(gen).padStart(5, '0')} ${type} \n`;
+    tail +=
+      `xref\n0 1\n${entry(0, 65535, 'f')}100 1\n${entry(objOffset, 0, 'n')}` +
+      `trailer\n<< /Size 101 /Root ${root} /Prev 0 >>\n` +
+      `startxref\n${xrefOffset}\n%%EOF\n`;
+    const path = join(dir, 'over-limit-chain.pdf');
+    await writeFile(path, Buffer.concat([head, Buffer.from(tail, 'latin1')]));
+    const outputPath = join(dir, 'over-limit-chain-out.pdf');
+    const sources = recordReads(path);
+    await expect(
+      withLimit('1', () => EDITS.set_metadata(path, { outputPath })),
+    ).rejects.toMatchObject({ code: 'FILE_TOO_LARGE' });
+    expect(existsSync(outputPath)).toBe(false);
+    // 全体を読む前に断っている
+    for (const source of sources) expect(source.reading.largestRead).toBeLessThanOrEqual(65_536);
+  });
+});
