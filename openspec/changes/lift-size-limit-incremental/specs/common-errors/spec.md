@@ -2,7 +2,7 @@
 
 ### Requirement: SPEC-WRITER-COMMON-ERRORS-009 入力の PDF の大きさの上限は環境変数で変えられ、FILE_TOO_LARGE は大きさと上限と変え方を書く
 
-編集のツールが開く入力の PDF の大きさの上限は、環境変数 `PDF_WRITER_MAX_FILE_SIZE_MB`（単位は MiB = 1,048,576 バイト）の値にし、設定が無いとき・正の数でない値のときは 200 MiB（209,715,200 バイト）にする（SHALL）。上限を超える PDF は、中身を読む前に `FILE_TOO_LARGE` で断り、出力のファイルを作らない（SHALL）。ただし、範囲ごとに読む増分更新は SPEC-WRITER-INCREMENTAL-UPDATE-005 に従う。`error` に大きさと上限をバイト数（3 桁ごとのコンマ）で書いて MiB の概数を括弧で添え、`hint` に環境変数の名前を書き、`detail` に `sizeBytes`・`limitBytes`・`envVar` を、`next_actions` に `raise_size_limit`（`example.env` に、この入力が通る値）を書く（SHALL）。
+編集のツールが開く入力の PDF の大きさの上限は、環境変数 `PDF_WRITER_MAX_FILE_SIZE_MB`（単位は MiB = 1,048,576 バイト）の値にし、設定が無いとき・正の数でない値のときは 200 MiB（209,715,200 バイト）にする（SHALL）。上限を超える PDF は、中身を読む前に `FILE_TOO_LARGE` で断り、出力のファイルを作らない（SHALL）。ただし、範囲ごとに読む 4 ツールの増分更新は SPEC-WRITER-INCREMENTAL-UPDATE-005 に従う。`error` に大きさと上限をバイト数（3 桁ごとのコンマ）で書いて MiB の概数を括弧で添え、`hint` に環境変数の名前を書き、`detail` に `sizeBytes`・`limitBytes`・`envVar` を、`next_actions` に `raise_size_limit`（`example.env` に、この入力が通る値）を書く（SHALL）。
 
 #### Scenario: 上限を超える PDF は、大きさと上限をバイト数で書く
 
