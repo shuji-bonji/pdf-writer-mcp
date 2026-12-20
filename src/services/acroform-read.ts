@@ -394,17 +394,27 @@ async function selectedTexts(
  * 位置の名前になりうる（R-12.7.5.2.3-14）ので、この 2 つは別物である。
  */
 export async function radioOptions(editor: PdfDocumentEditor, field: AcroField): Promise<string[]> {
-  const exports = await exportValues(editor, field);
+  const exports = await radioExportValues(editor, field);
   if (exports !== null) return exports;
   return field.widgets.map((w) => w.onState).filter((s): s is string => s !== null);
 }
 
-/** ラジオの `/Opt`（文字列の配列）。無ければ null */
-async function exportValues(editor: PdfDocumentEditor, field: AcroField): Promise<string[] | null> {
-  const raw = dictGetRaw(field.dict, 'Opt');
-  if (raw === undefined || raw.kind === 'null') return null;
+/**
+ * ラジオの `/Opt`（文字列の配列）。無ければ null。
+ *
+ * 🔴 ボタンのフィールドの `/Opt` は祖先から継ぐ（ISO 32000-2 §12.7.5.2.3 Table 230 の
+ * 「inheritable」、pdf-reader-mcp#130）。0.42.1 まではフィールド自身の辞書だけを読み、
+ * 祖先に `/Opt` を置いたラジオで状態の名前を返し、`fill_form` は書き出し値を断っていた。
+ * 選択フィールドの `/Opt`（Table 234）は inheritable と書かれていないので、`choiceOptions` は継がない。
+ */
+export async function radioExportValues(
+  editor: PdfDocumentEditor,
+  field: AcroField,
+): Promise<string[] | null> {
+  const opt = await inherited(editor, field.dict, 'Opt');
+  if (opt?.kind !== 'array') return null;
   const out: string[] = [];
-  for (const item of await arrayItems(editor, field.dict, 'Opt')) {
+  for (const item of opt.items) {
     out.push(textOf(await editor.resolve(item)) ?? '');
   }
   return out;
@@ -417,7 +427,7 @@ async function radioSelected(
   value: CosObject | undefined,
 ): Promise<string> {
   if (value?.kind !== 'name' || value.value === 'Off') return '';
-  const exports = await exportValues(editor, field);
+  const exports = await radioExportValues(editor, field);
   if (exports !== null) {
     const index = field.widgets.findIndex((w) => w.onState === value.value);
     if (index >= 0 && index < exports.length) return exports[index] as string;

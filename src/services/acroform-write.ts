@@ -14,7 +14,7 @@
  * 値を入れたフィールドの外観を描き直すので、**文書作成者が用意した印の絵を上書きしていた**。
  */
 
-import { type CosObject, type CosRef, dictGetRaw, type PdfDocumentEditor } from 'normativepdf';
+import { type CosObject, type CosRef, type PdfDocumentEditor } from 'normativepdf';
 import { LIMITS } from '../constants.js';
 import { PdfWriterError } from '../errors.js';
 import {
@@ -25,10 +25,10 @@ import {
   FF_READ_ONLY,
   type FieldValue,
   hasFlag,
+  radioExportValues,
   unknownFieldError,
 } from './acroform-read.js';
 import { arr, int, name, textString } from './cos.js';
-import { textOf } from './cos-read.js';
 
 // 🔴 フォームの引数の誤りを素の Error で投げない（INTERNAL_ERROR になる。#51）。
 //    SPEC-WRITER-COMMON-ERRORS-008: INVALID_ARGUMENT と detail.reason・detail.field
@@ -178,20 +178,13 @@ async function setButtonState(
   }
 }
 
-/** ラジオの選択肢名（`/Opt` があればそれ、無ければ各 Widget の「入」状態） */
+/**
+ * ラジオの選択肢名（`/Opt` があればそれ、無ければ各 Widget の「入」状態）。
+ * `/Opt` は祖先から継ぐ（Table 230。`radioExportValues`）。
+ */
 async function radioOptionNames(editor: PdfDocumentEditor, field: AcroField): Promise<string[]> {
-  const raw = dictGetRaw(field.dict, 'Opt');
-  if (raw !== undefined && raw.kind !== 'null') {
-    const resolved = await editor.resolve(raw);
-    if (resolved.kind === 'array') {
-      const out: string[] = [];
-      for (const item of resolved.items) {
-        const value = await editor.resolve(item);
-        out.push(textOf(value) ?? '');
-      }
-      return out;
-    }
-  }
+  const exports = await radioExportValues(editor, field);
+  if (exports !== null) return exports;
   return field.widgets.map((w) => w.onState ?? '');
 }
 

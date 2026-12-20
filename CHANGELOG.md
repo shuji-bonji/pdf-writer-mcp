@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+Added `SPEC-WRITER-FORM-OPTIONS-001`. OpenSpec change `inherit-button-opt` (pdf-reader-mcp#130).
+
+### Fixed
+
+- **`fill_form` and the field listing read a radio button's `/Opt` from the field's
+  ancestors.** ISO 32000-2 Table 230 marks the `Opt` of check box and radio button fields
+  as inheritable. 0.42.1 read `/Opt` only from the terminal field's own dictionary, so for a
+  radio button whose `/Opt` sits on an ancestor field the listing gave the state names
+  (`0`, `1`) as options, and `fill_form` refused the export value (`blue`) with
+  `UNKNOWN_OPTION`. pdf-reader-mcp's `inspect_form` returns the export value, so its
+  values could not be passed back to `fill_form`. The `/Opt` of a choice field
+  (Table 234) is not inheritable and is still read from the field itself. The form tests
+  built their radio buttons with pdf-lib, which puts `/Opt` on the terminal field, so
+  they did not catch this.
+
 ## [0.42.1] - 2026-12-20
 
 ### Fixed
