@@ -3,7 +3,7 @@
 ## 1. 仕様
 
 - [x] 1.1 新しい capability `form-options`（ADDED 001）
-- [ ] 1.2 承認のコミット（`approved`・`pr`）
+- [x] 1.2 承認のコミット（`approved`・`pr`）
 
 ## 2. 実装
 
@@ -13,4 +13,4 @@
 
 ## 3. 取り込み
 
-- [ ] 3.1 承認の後に `openspec archive inherit-button-opt`（capability の front matter と Purpose を書く）
+- [x] 3.1 承認の後に `openspec archive inherit-button-opt`（capability の front matter と Purpose を書く）
