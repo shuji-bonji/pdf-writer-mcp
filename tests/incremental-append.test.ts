@@ -69,7 +69,7 @@ async function fixture(path: string, junk = 0): Promise<Uint8Array> {
     { version: '1.7' },
   );
   const parts = junk ? [Buffer.alloc(junk, 0x25), Buffer.from(body)] : [Buffer.from(body)];
-  // 署名フィールドの V にある署名辞書（SPEC-WRITER-COMMON-ERRORS-011）
+  // 署名フィールドの V にある署名辞書（SPEC-WRITER-COMMON-ERRORS-018）
   const bytes = Buffer.from(await withSignatureField(Buffer.concat(parts)));
   await writeFile(path, bytes);
   return new Uint8Array(bytes);

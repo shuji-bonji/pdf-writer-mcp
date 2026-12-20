@@ -125,7 +125,7 @@ export interface ErrorDetail {
   keyDerived?: boolean;
   /**
    * `SIGNED_PDF`・署名辞書を持つ `ENCRYPTED_PDF`: 入力の `/ByteRange` の配列を、このファイルの上での
-   * 配置で分けた数（SPEC-WRITER-COMMON-ERRORS-005・011〜013）
+   * 配置で分けた数（SPEC-WRITER-COMMON-ERRORS-005・012・013・018）
    */
   byteRanges?: {
     readonly found: number;

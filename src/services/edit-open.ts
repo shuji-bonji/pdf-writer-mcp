@@ -55,7 +55,7 @@ import {
   type ByteRangeCounts,
   type ByteView,
   countByteRanges,
-  countSignatureFields,
+  countSignatureDictionaries,
   viewOfBytes,
   viewOfSource,
 } from './signature-scan.js';
@@ -143,7 +143,7 @@ export interface OpenedForEdit {
   readonly form: SourceForm;
   /**
    * 入力の `/ByteRange` の配列を、このファイルの上での配置で分けた数
-   * （SPEC-WRITER-COMMON-ERRORS-011・012）。出口が成功の応答の `warnings` に使う
+   * （SPEC-WRITER-COMMON-ERRORS-018・012）。出口が成功の応答の `warnings` に使う
    */
   readonly byteRanges: ByteRangeCounts;
 }
@@ -412,7 +412,7 @@ export async function openForEdit(
     // ころは、これを INVALID_PDF（壊れたファイル）と報告していた。文面の照合は、
     // 型を持たない経路（オブジェクトストリームを読む段の名指し）のために残す
     const encrypted = e instanceof EncryptionError || /encrypt/i.test(cause);
-    // SPEC-WRITER-COMMON-ERRORS-011: 暗号化された文書はフィールドを辿れないことがあるので、
+    // SPEC-WRITER-COMMON-ERRORS-018: 暗号化された文書はオブジェクトを読めないことがあるので、
     // バイト列の走査で数える（/ByteRange と /SubFilter は平文）
     if (encrypted) throw encryptedError(absPath, false, countByteRanges(viewOf(input)), cause);
     throw new PdfWriterError(
@@ -427,13 +427,13 @@ export async function openForEdit(
     throw encryptedError(absPath, true, countByteRanges(viewOf(input)));
   }
 
-  // SPEC-WRITER-COMMON-ERRORS-011・013・016: 暗号化されていない文書は、署名フィールドから辿って数え、
-  // 署名辞書があれば断るかを決める。
+  // SPEC-WRITER-COMMON-ERRORS-018・013・016: 暗号化されていない文書は、相互参照の間接オブジェクトの
+  // うち /ByteRange と /Contents を持つ辞書を数え（verify と同じ規則）、署名辞書があれば断るかを決める。
   // 🔴 鎖が切れた文書では、回復読みの**後**の文書で数える。最新の節しか載っていない xref では、
-  //    前の版で足した署名フィールドに届かない（0.39.0 は回復の前に数えていて、6 つの署名を持つ
+  //    前の版で足した署名辞書に届かない（0.39.0 は回復の前に数えていて、6 つの署名を持つ
   //    実物の検体 dss-pades-5sigs-doctimestamp.pdf を 1 つと数えた。0.38.0 はバイト列の走査なので 6）
   const guardSignatures = async (target: PdfDocumentEditor): Promise<ByteRangeCounts> => {
-    const counts = await countSignatureFields(target, viewOf(input));
+    const counts = await countSignatureDictionaries(target, viewOf(input));
     source?.assertUnchanged();
     if (counts.found > 0) {
       const noneFits = counts.doesNotFit === counts.found;

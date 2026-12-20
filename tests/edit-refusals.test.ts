@@ -141,7 +141,7 @@ beforeAll(async () => {
     version: '1.7',
   });
   files.plain = put('plain.pdf', plain);
-  // 暗号化されていない文書は、署名フィールドから辿って数える（SPEC-WRITER-COMMON-ERRORS-011）。
+  // 暗号化されていない文書は、署名フィールドから辿って数える（SPEC-WRITER-COMMON-ERRORS-018）。
   // 暗号化された文書はバイト列の走査のままなので、上の encSigned はコメントの行のままでよい
   files.plainSigned = put('plain-signed.pdf', await withSignatureField(plain));
   files.noResources = put('no-resources.pdf', pageWithoutResources());

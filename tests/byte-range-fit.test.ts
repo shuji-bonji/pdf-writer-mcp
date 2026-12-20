@@ -98,7 +98,7 @@ function signedPdf(subFilter: string, padding = 0): Buffer {
  *
  * `withField` が真（既定）なら、署名フィールド（obj 7）も足して catalog の `/Fields` に載せる。
  * 偽なら署名辞書だけを足し、どのフィールドからも辿れない署名辞書（孤立した署名辞書）を作る。
- * 0.38.0 まではこの検体を署名として数えていた（SPEC-WRITER-COMMON-ERRORS-011 の変更）。
+ * 0.39.0 はこの検体を数えず、0.40.0 から verify と同じく数える（SPEC-WRITER-COMMON-ERRORS-018）。
  */
 function appendSignature(base: Buffer, subFilter: string, withField = true): Buffer {
   const prev = Number(/startxref\s+(\d+)\s+%%EOF\s*$/.exec(base.toString('latin1'))?.[1]);
@@ -137,6 +137,23 @@ function inheritedFtPdf(): Buffer {
     '<< /FT /Sig /T (Parent) /Kids [6 0 R] >>',
     `<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /ByteRange ${byteRange} /Contents ${CONTENTS} >>`,
     '<< /Type /Annot /Subtype /Widget /T (Kid) /Parent 4 0 R /Rect [0 0 0 0] /F 132 /P 3 0 R /V 5 0 R >>',
+  ];
+  const draft = assemble(objects(PLACEHOLDER));
+  const ranges = rangesAround(draft, draft.indexOf('/Type /Sig', 0, 'latin1'));
+  return assemble(objects(formatRanges(ranges)));
+}
+
+/**
+ * catalog に `/AcroForm` が無く、ページの `/Annots` に署名フィールドがある文書
+ * （veraPDF コーパスの `6-1-12-t01-pass-a.pdf` と同じ形）
+ */
+function noAcroFormPdf(): Buffer {
+  const objects = (byteRange: string) => [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Annots [5 0 R] >>',
+    `<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /ByteRange ${byteRange} /Contents ${CONTENTS} >>`,
+    '<< /Type /Annot /Subtype /Widget /FT /Sig /T (Signature2) /Rect [0 0 0 0] /F 132 /P 3 0 R /V 4 0 R >>',
   ];
   const draft = assemble(objects(PLACEHOLDER));
   const ranges = rangesAround(draft, draft.indexOf('/Type /Sig', 0, 'latin1'));
@@ -216,6 +233,7 @@ const files = {
   encSigned: '',
   orphanPlusField: '',
   inheritedFt: '',
+  noAcroForm: '',
   commentOnly: '',
 };
 
@@ -250,6 +268,7 @@ beforeAll(async () => {
     appendSignature(signedPdf('ETSI.CAdES.detached'), 'adbe.pkcs7.detached', false),
   );
   files.inheritedFt = put('inherited-ft.pdf', inheritedFtPdf());
+  files.noAcroForm = put('no-acroform.pdf', noAcroFormPdf());
   files.commentOnly = put('comment-only.pdf', commentOnlyPdf());
 
   const server = buildServer();
@@ -281,8 +300,8 @@ describe('SPEC-WRITER-COMMON-ERRORS-005 暗号化文書の拒否は、鍵を導�
   });
 });
 
-describe('SPEC-WRITER-COMMON-ERRORS-011 /ByteRange は整数の組の配列として読めたものだけを数える', () => {
-  it('SPEC-WRITER-COMMON-ERRORS-011 配列として読めない /ByteRange の文字列は数えない', async () => {
+describe('SPEC-WRITER-COMMON-ERRORS-018 署名辞書は相互参照の間接オブジェクトから、verify と同じ規則で数える', () => {
+  it('SPEC-WRITER-COMMON-ERRORS-018 配列として読めない /ByteRange の文字列は数えない', async () => {
     expect(read(files.wordOnly).found).toBe(0);
     // 署名の無い文書として扱う（SPEC-WRITER-COMMON-ERRORS-013）
     const { isError } = await call('set_metadata', {
@@ -303,34 +322,40 @@ describe('SPEC-WRITER-COMMON-ERRORS-011 /ByteRange は整数の組の配列と�
     return { isError, body, counts: body.detail?.byteRanges };
   };
 
-  it('SPEC-WRITER-COMMON-ERRORS-011 署名フィールドの V にある署名辞書を数える', async () => {
+  it('SPEC-WRITER-COMMON-ERRORS-018 署名フィールドの V にある署名辞書を数える', async () => {
     const { body, counts } = await entryCounts(files.signed, 'never-011-a.pdf');
     expect(body.code).toBe('SIGNED_PDF');
     expect(counts).toEqual({ found: 1, fits: 1, doesNotFit: 0, notChecked: 0 });
   });
 
-  it('SPEC-WRITER-COMMON-ERRORS-011 親から継承した FT も署名フィールドとして辿る', async () => {
+  it('SPEC-WRITER-COMMON-ERRORS-018 親から継承した FT も署名フィールドとして辿る', async () => {
     const { body, counts } = await entryCounts(files.inheritedFt, 'never-011-b.pdf');
     expect(body.code).toBe('SIGNED_PDF');
     expect(counts?.found).toBe(1);
   });
 
-  it('SPEC-WRITER-COMMON-ERRORS-011 どのフィールドからも辿れない署名辞書は数えない', async () => {
-    // バイト列の走査（0.38.0 の数え方）では 2
-    expect(read(files.orphanPlusField).found).toBe(2);
-    const { body, counts } = await entryCounts(files.orphanPlusField, 'never-011-c.pdf');
+  it('SPEC-WRITER-COMMON-ERRORS-018 どのフィールドからも辿れない署名辞書も数える', async () => {
+    // 0.39.0（/AcroForm の /Fields から辿る数え方）では 1
+    const { body, counts } = await entryCounts(files.orphanPlusField, 'never-018-c.pdf');
     expect(body.code).toBe('SIGNED_PDF');
-    expect(counts?.found).toBe(1);
+    expect(counts?.found).toBe(2);
   });
 
-  it('SPEC-WRITER-COMMON-ERRORS-011 コメントの中の /ByteRange は数えない', async () => {
+  it('SPEC-WRITER-COMMON-ERRORS-018 /AcroForm の無い文書のページ上の署名フィールドを数える', async () => {
+    // 0.39.0 では 0（SIGNED_PDF にならずに全体を書き直していた）
+    const { body, counts } = await entryCounts(files.noAcroForm, 'never-018-e.pdf');
+    expect(body.code).toBe('SIGNED_PDF');
+    expect(counts).toEqual({ found: 1, fits: 1, doesNotFit: 0, notChecked: 0 });
+  });
+
+  it('SPEC-WRITER-COMMON-ERRORS-018 コメントの中の /ByteRange は数えない', async () => {
     // バイト列の走査（0.38.0 の数え方）では 1
     expect(read(files.commentOnly).found).toBe(1);
     const { isError } = await entryCounts(files.commentOnly, 'comment-only-out.pdf');
     expect(isError).toBe(false);
   });
 
-  it('SPEC-WRITER-COMMON-ERRORS-011 暗号化された文書はフィールドを辿らずに数える', async () => {
+  it('SPEC-WRITER-COMMON-ERRORS-018 暗号化された文書はフィールドを辿らずに数える', async () => {
     // encryptedSignedPdf の署名辞書は、どのフィールドからも参照されない
     const { body } = await call('set_metadata', {
       inputPath: files.encSigned,

@@ -1,5 +1,5 @@
 /**
- * 署名フィールドを持つ検体を作る（SPEC-WRITER-COMMON-ERRORS-011。変更 range-read-incremental）。
+ * 署名フィールドを持つ検体を作る（SPEC-WRITER-COMMON-ERRORS-018。変更 range-read-incremental）。
  *
  * 0.38.0 までのテストは、`%%EOF` の後ろに `% /ByteRange [0 0 0 0]` というコメントの行を足して
  * 「署名ありに見える」文書を作っていた。0.39.0 から署名辞書は署名フィールドの `V` から辿って

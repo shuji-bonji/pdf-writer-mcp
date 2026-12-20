@@ -207,7 +207,7 @@ describe('openForEdit — 鎖が切れた文書の回復', () => {
 describe('openForEdit — 署名ガード', () => {
   it('署名フィールドの署名辞書があれば SIGNED_PDF で断り、allowBreakingSignatures で通る', async () => {
     const base = Buffer.from(minimalPdf());
-    // 署名フィールドの V にある署名辞書（SPEC-WRITER-COMMON-ERRORS-011）
+    // 署名フィールドの V にある署名辞書（SPEC-WRITER-COMMON-ERRORS-018）
     const signedish = await withSignatureField(base);
     const path = await tmpPdf('signedish.pdf', signedish);
     await expect(openForEdit(path, {})).rejects.toMatchObject({ code: 'SIGNED_PDF' });
@@ -238,8 +238,8 @@ async function signedPdfWithBrokenChain(): Promise<Uint8Array> {
   return new Uint8Array(Buffer.concat([head, Buffer.from(tail, 'latin1')]));
 }
 
-describe('openForEdit — 鎖が切れた署名付き文書（SPEC-WRITER-COMMON-ERRORS-011）', () => {
-  it('署名フィールドは回復読みの後の文書で数える（前の版の署名も数える）', async () => {
+describe('openForEdit — 鎖が切れた署名付き文書（SPEC-WRITER-COMMON-ERRORS-018）', () => {
+  it('SPEC-WRITER-COMMON-ERRORS-018 鎖が切れた文書では、前の版の署名辞書も数える', async () => {
     const path = await tmpPdf('signed-broken-chain.pdf', await signedPdfWithBrokenChain());
     await expect(openForEdit(path, {})).rejects.toMatchObject({
       code: 'SIGNED_PDF',

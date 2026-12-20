@@ -1,5 +1,5 @@
 /**
- * 入力バイト列の署名辞書の走査（SPEC-WRITER-COMMON-ERRORS-011・012。#45）。
+ * 入力バイト列の署名辞書の走査（SPEC-WRITER-COMMON-ERRORS-018・012。#45）。
  *
  * 0.36.x までは `/ByteRange` という 10 バイトがファイルのどこかにあるかだけを見ていた
  * （`containsSignature`）。それでは、全体を書き直されて `/ByteRange` が指すバイトが
@@ -15,8 +15,9 @@
  *
  * **数え方は 2 つある**（0.39.0 から。pdf-agent-stack#74）:
  *
- * - 暗号化されていない入力は、署名フィールドの `V` から辿る（{@link countSignatureFields}）。
- *   ファイル全体を読まずに済み、どのフィールドからも辿れない署名辞書は数えない（§12.7.5.5）
+ * - 暗号化されていない入力は、相互参照の間接オブジェクトのうち `/ByteRange` と `/Contents` を
+ *   持つ辞書を数える（{@link countSignatureDictionaries}。0.40.0 から verify と同じ規則）。
+ *   ファイル全体を読まずに済む
  * - 暗号化された入力は、バイト列の走査で読む（{@link countByteRanges}）。署名辞書の値は
  *   直接オブジェクトで（ISO 32000-2 §12.8.1 Table 255 の `/ByteRange`・`/Contents`）、
  *   `/SubFilter` は名前なので、鍵を導けない文書でも平文のまま現れる（§7.6.2 が暗号化するのは
@@ -29,9 +30,19 @@
  * （`fits` を `doesNotFit` と取り違えることはない）。
  */
 
-import { type ByteSource, type CosObject, dictGet, type PdfDocumentEditor } from 'normativepdf';
+import {
+  ByteCursor,
+  type ByteInput,
+  type ByteSource,
+  type CosObject,
+  dictGet,
+  type PdfDocumentEditor,
+  parseObject,
+  TokenReader,
+} from 'normativepdf';
+import { isFileChanged } from '../errors.js';
 
-/** `/ByteRange` の配列を、このファイルの上での配置で分けた数（SPEC-WRITER-COMMON-ERRORS-011） */
+/** `/ByteRange` の配列を、このファイルの上での配置で分けた数（SPEC-WRITER-COMMON-ERRORS-018） */
 export interface ByteRangeCounts {
   /** 整数の組の配列として読めた `/ByteRange` の数 */
   readonly found: number;
@@ -82,7 +93,7 @@ const BACKSLASH = 0x5c;
 const PERCENT = 0x25;
 const SLASH = 0x2f;
 
-/** 走査の塊の大きさ（SPEC-WRITER-COMMON-ERRORS-011: 65,536 バイト以下で読む） */
+/** 走査の塊の大きさ（SPEC-WRITER-COMMON-ERRORS-018: 65,536 バイト以下で読む） */
 const SCAN_CHUNK = 64 * 1024;
 
 /**
@@ -174,7 +185,7 @@ function skipWhite(v: ByteView, at: number): number {
 
 /**
  * `at` から `[ 整数 整数 … ]` を読む。整数の組の配列として読めなければ undefined
- * （SPEC-WRITER-COMMON-ERRORS-011）。
+ * （SPEC-WRITER-COMMON-ERRORS-018）。
  */
 function readIntPairArray(v: ByteView, at: number): number[] | undefined {
   let i = skipWhite(v, at);
@@ -328,7 +339,7 @@ function* needleOffsets(v: ByteView): Generator<number> {
 
 /**
  * 入力のバイト列から `/ByteRange` の配列を拾い、1 つずつ配置を判定する。
- * 読み口を渡したときは、65,536 バイト以下の塊で読む（SPEC-WRITER-COMMON-ERRORS-011）。
+ * 読み口を渡したときは、65,536 バイト以下の塊で読む（SPEC-WRITER-COMMON-ERRORS-018）。
  */
 export function scanByteRangeEntries(input: Uint8Array | ByteView): ByteRangeEntry[] {
   const v = input instanceof Uint8Array ? viewOfBytes(input) : input;
@@ -361,7 +372,7 @@ function tally(placements: readonly ByteRangePlacement[]): ByteRangeCounts {
 /**
  * バイト列の走査で `/ByteRange` の配列を、配置で分けて数える。
  *
- * 使うのは 2 か所: 暗号化された入力（SPEC-WRITER-COMMON-ERRORS-011。フィールドを辿れない
+ * 使うのは 2 か所: 暗号化された入力（SPEC-WRITER-COMMON-ERRORS-018。フィールドを辿れない
  * 文書がある）と、ページを複製した出力の数え直し（014。出力はオブジェクトストリームを
  * 使わないので走査で見える）。
  */
@@ -369,7 +380,7 @@ export function countByteRanges(input: Uint8Array | ByteView): ByteRangeCounts {
   return tally(scanByteRangeEntries(input).map((entry) => entry.placement));
 }
 
-/** `/ByteRange` の値を整数の組の配列として読む。読めなければ undefined（011） */
+/** `/ByteRange` の値を整数の組の配列として読む。読めなければ undefined（018） */
 function intPairs(value: CosObject): number[] | undefined {
   if (value.kind !== 'array' || value.items.length === 0 || value.items.length % 2 !== 0) {
     return undefined;
@@ -385,69 +396,81 @@ function intPairs(value: CosObject): number[] | undefined {
 }
 
 /**
- * 暗号化されていない入力の署名辞書を、署名フィールドから辿って数える
- * （SPEC-WRITER-COMMON-ERRORS-011。ISO 32000-2 §12.7.5.5: 署名フィールドの `FT` は `Sig` で、
- * `V` は、あれば署名辞書である）。
+ * 暗号化されていない入力の署名辞書を、相互参照の間接オブジェクトから数える
+ * （SPEC-WRITER-COMMON-ERRORS-018。pdf-verify-mcp 0.41.0 の `verify_signatures` と同じ規則）。
  *
- * catalog の `/AcroForm` の `/Fields` から `/Kids` を降り、`FT`（親から継承した値を含む。
- * Table 226）が `Sig` のフィールドが自分で持つ `V` を集める。`V` を子に継承させて数えない
- * （1 つの署名辞書を、ウィジェットの数だけ数えないため）。同じ参照の `V` は 1 つと数える。
+ * 相互参照に載る間接オブジェクト（オブジェクトストリームの中のものを含む）のうち、
+ * `/ByteRange` と `/Contents` を両方持つ辞書を署名辞書とする。`/AcroForm` は見ない —
+ * `/AcroForm` の無い文書のページ上の署名フィールドの署名辞書も、どのフィールドからも
+ * 指されない署名辞書も、verify は署名として報告するので、ここでも数える
+ * （0.39.0 は `/AcroForm` の `/Fields` から辿っていて、どちらも数えなかった）。
  *
- * 🔴 どのフィールドからも辿れない署名辞書は数えない。0.38.0 まではバイト列の走査で数えていた
- *    （コメントの中の `% /ByteRange [0 0 0 0]` も数えていた）。
+ * ファイルの中にあるオブジェクト（相互参照の種類 1）は、先頭の辞書だけを字句として読み、
+ * ストリームの中身は読まない。2 つの鍵を持つものだけを `getObject` で読む。辞書の鍵は名前で、
+ * 字句として読めば足りる。先頭を読めなかったものは `getObject` に任せる（verify の
+ * `dictsWithKeys` と同じ）。オブジェクトストリームの中のもの（種類 2）はストリームでは
+ * ないので、そのまま読む。
+ *
+ * コメントや内容ストリームの中の `/ByteRange` という文字列は間接オブジェクトの辞書では
+ * ないので数えない。`editor` は、鎖が切れた文書では回復した相互参照を持つもの
+ * （`edit-open.ts` の `guardSignatures`）。
  */
-export async function countSignatureFields(
+export async function countSignatureDictionaries(
   editor: PdfDocumentEditor,
   view: ByteView,
 ): Promise<ByteRangeCounts> {
+  const doc = editor.base;
   const placements: ByteRangePlacement[] = [];
-  const catalog = await editor.getCatalog();
-  if (catalog.kind !== 'dict') return tally(placements);
-  const acroForm = await editor.resolve(dictGet(catalog, 'AcroForm') ?? NULL);
-  if (acroForm.kind !== 'dict') return tally(placements);
-  const fields = await editor.resolve(dictGet(acroForm, 'Fields') ?? NULL);
-  if (fields.kind !== 'array') return tally(placements);
-
-  const visited = new Set<string>();
-  const counted = new Set<string>();
-  const refKey = (value: CosObject | undefined): string | undefined =>
-    value?.kind === 'ref' ? `${value.objectNumber} ${value.generationNumber}` : undefined;
-
-  const visit = async (node: CosObject, inheritedFt: string | undefined): Promise<void> => {
-    const key = refKey(node);
-    if (key !== undefined) {
-      if (visited.has(key)) return; // `/Kids` が輪になっている文書で止まらなくならないように
-      visited.add(key);
+  const candidates: Array<{ objectNumber: number; generation: number; offset: number }> = [];
+  for (const [objectNumber, entry] of doc.xref) {
+    if (objectNumber === 0) continue;
+    if (entry.type === 'in-use') {
+      candidates.push({ objectNumber, generation: entry.generation, offset: entry.offset });
+    } else if (entry.type === 'compressed') {
+      candidates.push({ objectNumber, generation: 0, offset: Number.POSITIVE_INFINITY });
     }
-    const field = await editor.resolve(node);
-    if (field.kind !== 'dict') return;
-    const ftValue = await editor.resolve(dictGet(field, 'FT') ?? NULL);
-    const ft = ftValue.kind === 'name' ? ftValue.value : inheritedFt;
+  }
+  // ファイルの中のものは位置の順に読む（読み口の塊を前から順に使う）
+  candidates.sort((x, y) => x.offset - y.offset || x.objectNumber - y.objectNumber);
 
-    const rawV = dictGet(field, 'V');
-    if (ft === 'Sig' && rawV !== undefined) {
-      const vKey = refKey(rawV);
-      if (vKey === undefined || !counted.has(vKey)) {
-        if (vKey !== undefined) counted.add(vKey);
-        const sig = await editor.resolve(rawV);
-        if (sig.kind === 'dict') {
-          const ranges = intPairs(await editor.resolve(dictGet(sig, 'ByteRange') ?? NULL));
-          if (ranges !== undefined) {
-            const sf = await editor.resolve(dictGet(sig, 'SubFilter') ?? NULL);
-            placements.push(placementOf(view, ranges, sf.kind === 'name' ? sf.value : undefined));
-          }
-        }
-      }
+  for (const { objectNumber, generation, offset } of candidates) {
+    if (Number.isFinite(offset) && !headHasSignatureKeys(doc.input, doc.origin + offset)) continue;
+    let object: CosObject;
+    try {
+      object = await doc.getObject(objectNumber, generation);
+    } catch (error) {
+      if (isFileChanged(error)) throw error;
+      continue; // 読めなかったものは数えない（verify と同じ）
     }
-
-    const kids = await editor.resolve(dictGet(field, 'Kids') ?? NULL);
-    if (kids.kind === 'array') {
-      for (const kid of kids.items) await visit(kid, ft);
+    if (object.kind !== 'dict') continue;
+    if (dictGet(object, 'ByteRange') === undefined || dictGet(object, 'Contents') === undefined) {
+      continue;
     }
-  };
-
-  for (const field of fields.items) await visit(field, undefined);
+    const ranges = intPairs(await doc.resolve(dictGet(object, 'ByteRange') ?? NULL));
+    if (ranges === undefined) continue;
+    const sf = await doc.resolve(dictGet(object, 'SubFilter') ?? NULL);
+    placements.push(placementOf(view, ranges, sf.kind === 'name' ? sf.value : undefined));
+  }
   return tally(placements);
+}
+
+/** 位置 `at` の間接オブジェクトが、`/ByteRange` と `/Contents` を持つ辞書でありうるか */
+function headHasSignatureKeys(input: ByteInput, at: number): boolean {
+  try {
+    const reader = new TokenReader(new ByteCursor(input, at));
+    reader.take(); // object number
+    reader.take(); // generation
+    reader.take(); // obj
+    const head = parseObject(reader);
+    return (
+      head.kind === 'dict' &&
+      dictGet(head, 'ByteRange') !== undefined &&
+      dictGet(head, 'Contents') !== undefined
+    );
+  } catch (error) {
+    if (isFileChanged(error)) throw error;
+    return true;
+  }
 }
 
 const NULL: CosObject = { kind: 'null' };

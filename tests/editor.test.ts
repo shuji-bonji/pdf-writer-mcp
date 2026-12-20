@@ -212,7 +212,7 @@ describe('signature guard', () => {
     const doc = await PDFDocument.create();
     doc.addPage([101, 200]);
     const bytes = await doc.save();
-    // 署名フィールドの V にある署名辞書（SPEC-WRITER-COMMON-ERRORS-011）
+    // 署名フィールドの V にある署名辞書（SPEC-WRITER-COMMON-ERRORS-018）
     const path = join(dir, 'signed-ish.pdf');
     await writeFile(path, await withSignatureField(bytes));
 

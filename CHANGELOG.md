@@ -2,6 +2,38 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+Removed `SPEC-WRITER-COMMON-ERRORS-011` and added `-018`; modified `-005` to name `-018`.
+OpenSpec change `count-signature-dictionaries-like-verify` (spec PR #83).
+
+### Changed
+
+- **Signature dictionaries are counted the same way as pdf-verify-mcp's `verify_signatures`.**
+  For an unencrypted input, every indirect object in the cross-reference table (object
+  streams included; the recovered table for a broken `/Prev` chain) that is a dictionary with
+  both `/ByteRange` and `/Contents` is counted for `SIGNED_PDF` and `detail.byteRanges`. Only the
+  head of each object is read, not stream data, so `preserveSignatures: true` still reads the
+  input in parts of at most 64 KiB (190 MiB `set_metadata`: 99–103 MiB, output bytes unchanged).
+  0.39.0 counted only the signature fields reached from `/AcroForm` `/Fields`, and missed two
+  kinds of signature that `verify_signatures` reports:
+  - a signature field on a page's `/Annots` in a document without `/AcroForm` (the veraPDF
+    corpus file `6-1-12-t01-pass-a.pdf`: 0.39.0 counted 0, so an edit without a flag rewrote
+    the whole file without `SIGNED_PDF`; now 1, as in 0.38.0);
+  - a signature dictionary that no field refers to (now counted again, as in 0.38.0).
+  Because the arrays of these dictionaries are now judged too, `preserveSignatures: true` on
+  `6-1-12-t01-pass-a.pdf` is refused with `SIGNED_PDF` (its only `/ByteRange` points outside the
+  file, `SPEC-WRITER-COMMON-ERRORS-016`), as in 0.38.0; 0.39.0 appended an update to it.
+  A `/ByteRange` inside a comment or a content stream is still not counted (0.39.0's change
+  stays). Encrypted inputs are still counted by scanning the bytes.
+
+### Corrected
+
+- The 0.39.0 entry below says that pdf-verify-mcp's `verify_signatures` does not treat a
+  signature dictionary that no field refers to as a signature. **That was wrong:** verify 0.41.0
+  reports every dictionary with `/ByteRange` and `/Contents`, with `fieldName: null` when no
+  field refers to it.
+
 ## [0.39.1] - 2026-12-20
 
 ### Fixed
