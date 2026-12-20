@@ -216,6 +216,41 @@ describe('openForEdit — 署名ガード', () => {
   });
 });
 
+/**
+ * 署名フィールドを 2 つの版で足したあと、`/Prev 0` で鎖を切った文書。
+ * 最新の節はオブジェクト 100 しか載せないので、回復読みの前の xref からは
+ * どちらの署名フィールドにも届かない（実物の検体 dss-pades-5sigs-doctimestamp.pdf と同じ形）。
+ */
+async function signedPdfWithBrokenChain(): Promise<Uint8Array> {
+  let bytes: Uint8Array = minimalPdf();
+  bytes = await withSignatureField(bytes, { fieldName: 'Signature1' });
+  bytes = await withSignatureField(bytes, { fieldName: 'Signature2' });
+  const head = Buffer.from(bytes);
+  const objOffset = head.length;
+  let tail = '100 0 obj\n<< /Type /Nothing >>\nendobj\n';
+  const xrefOffset = head.length + tail.length;
+  tail +=
+    'xref\n' +
+    `0 1\n${entryLine(0, 65535, 'f')}` +
+    `100 1\n${entryLine(objOffset, 0, 'n')}` +
+    'trailer\n<< /Size 101 /Root 1 0 R /Prev 0 >>\n' +
+    `startxref\n${xrefOffset}\n%%EOF\n`;
+  return new Uint8Array(Buffer.concat([head, Buffer.from(tail, 'latin1')]));
+}
+
+describe('openForEdit — 鎖が切れた署名付き文書（SPEC-WRITER-COMMON-ERRORS-011）', () => {
+  it('署名フィールドは回復読みの後の文書で数える（前の版の署名も数える）', async () => {
+    const path = await tmpPdf('signed-broken-chain.pdf', await signedPdfWithBrokenChain());
+    await expect(openForEdit(path, {})).rejects.toMatchObject({
+      code: 'SIGNED_PDF',
+      options: { detail: { byteRanges: { found: 2 } } },
+    });
+    const opened = await openForEdit(path, { preserveSignatures: true });
+    expect(opened.xref.kind).toBe('recovered');
+    expect(opened.byteRanges.found).toBe(2);
+  });
+});
+
 describe('新しい出口は pdf-lib の後始末を持たない', () => {
   it('output-edited.ts は normalizeEmbeddedFonts を呼ばない', async () => {
     // 旧出口（output.ts の saveEdited）は保存前に必ず走らせていた。新しい経路で

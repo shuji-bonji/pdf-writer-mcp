@@ -427,22 +427,28 @@ export async function openForEdit(
     throw encryptedError(absPath, true, countByteRanges(viewOf(input)));
   }
 
-  // SPEC-WRITER-COMMON-ERRORS-011: 暗号化されていない文書は、署名フィールドから辿る
-  const byteRanges = await countSignatureFields(editor, viewOf(input));
-  source?.assertUnchanged();
-
-  // SPEC-WRITER-COMMON-ERRORS-013・016
-  if (byteRanges.found > 0) {
-    const noneFits = byteRanges.doesNotFit === byteRanges.found;
-    if (noneFits && opts.preserveSignatures) throw signedError(absPath, byteRanges);
-    if (!opts.allowBreakingSignatures && !opts.preserveSignatures) {
-      throw signedError(absPath, byteRanges);
+  // SPEC-WRITER-COMMON-ERRORS-011・013・016: 暗号化されていない文書は、署名フィールドから辿って数え、
+  // 署名辞書があれば断るかを決める。
+  // 🔴 鎖が切れた文書では、回復読みの**後**の文書で数える。最新の節しか載っていない xref では、
+  //    前の版で足した署名フィールドに届かない（0.39.0 は回復の前に数えていて、6 つの署名を持つ
+  //    実物の検体 dss-pades-5sigs-doctimestamp.pdf を 1 つと数えた。0.38.0 はバイト列の走査なので 6）
+  const guardSignatures = async (target: PdfDocumentEditor): Promise<ByteRangeCounts> => {
+    const counts = await countSignatureFields(target, viewOf(input));
+    source?.assertUnchanged();
+    if (counts.found > 0) {
+      const noneFits = counts.doesNotFit === counts.found;
+      if (noneFits && opts.preserveSignatures) throw signedError(absPath, counts);
+      if (!opts.allowBreakingSignatures && !opts.preserveSignatures) {
+        throw signedError(absPath, counts);
+      }
     }
-  }
+    return counts;
+  };
 
   const form = readSourceForm(editor.base);
   const stop = editor.base.chainStop;
   if (stop.kind === 'complete') {
+    const byteRanges = await guardSignatures(editor);
     return { editor, absPath, input, length, source, xref: { kind: 'chain' }, form, byteRanges };
   }
 
@@ -463,6 +469,8 @@ export async function openForEdit(
     stop, // 引き継ぐ = save() は引き続き断る
   );
   const recovered = PdfDocumentEditor.of(recoveredBase);
+  // 署名の判定は、ページツリーに届くかより先（0.38.0 と同じ順）
+  const byteRanges = await guardSignatures(recovered);
 
   const tree = await recovered.pageTree();
   if (!tree.reached) {

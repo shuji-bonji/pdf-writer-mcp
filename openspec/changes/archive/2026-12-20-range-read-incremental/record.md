@@ -12,5 +12,11 @@
   - `incremental.test.ts` の先頭にバイトがある検体は、ずらしてから署名を付ける形にした（付けてからずらすと 016 で断られる）
   - `edit-refusals.test.ts` の暗号化された検体はコメントの行のまま（暗号化された文書はバイト列の走査で数える）
 - 仕様と実装のずれ: 無し
-- 確かめていないこと: tasks 4.2（実物の検体 `selfmade-pades-lta.pdf`・`dss-pades-5sigs-doctimestamp.pdf`・veraPDF コーパスの `6-1-12-t01-pass-a.pdf` の署名辞書がフィールドから辿れるか。クラウドに無い）、4.3（実物の署名を持つ出力を verify で読む）。Mac で行う
+- 実物の検体での確認（tasks 4.2・4.3、2026-12-20 本人の Mac。npm の writer 0.39.0・0.38.0 と verify 0.41.0、手順は pdf-agent-stack の作業用の `check-pades.mjs`）: 9 検体
+  - `dss-pades-5sigs-doctimestamp.pdf`: 0.39.0 は署名を 1 つ、0.38.0 は 6 つと数えた。**0.39.0 の不具合**: 最後の trailer が `/Prev 0` で鎖が切れており、回復読みの前の xref（8 項目）からは前の版の署名フィールドに届かなかった。数える処理を回復読みの後に移した（`fix/count-signatures-after-recovery`。直した後は 6）。`preserveSignatures: true` の編集はでき、6 つの署名の判定は編集の前後で同じ（すべて valid）
+  - `6-1-12-t01-pass-a.pdf`: 0.39.0 は 0、0.38.0 は 1（どの配列も合わない）。署名フィールド `Signature2`（FT Sig・V あり）はページの `/Annots` にあるが、文書に `/AcroForm` が無いので、011 の「`/AcroForm` `/Fields` から辿る」では届かない。011 の文どおりの結果だが、verify 0.41.0 の `verify_signatures` はこの署名を `Signature2`（invalid）として報告するので、writer と verify の数がずれる。編集の前後で verify の判定は同じ
+  - `6-1-12-t01-fail-a.pdf`: 署名辞書が無く、どちらも 0
+  - `6-1-12-t02-*`（4 つ）: どちらも 1 つ（合う）。メタデータの編集は DocMDP の P=2 で `SIGNED_PDF` で断られる（`assertDocMdpAllows` のとおり）。出力が無いので判定の比較は無し
+  - `selfmade-pades-lta.pdf`（2 つ）・`sig-x509-rsa-sha1.pdf`（notChecked 1）: 数・判定とも同じ
+  - 確認用のスクリプトの不備: 0.39.0 と 0.38.0 の「フラグ無しの呼び出し」が同じ出力ファイル名を使っていたので、0.39.0 が通った検体では 0.38.0 が出力ファイルの存在で `INVALID_ARGUMENT` になり「数が同じ」と出ていた。t01 の 0.38.0 の数は手元で測り直した値
 - `openspec validate --all --strict`: main でも common-errors（005 が 500 文字超）と locations が赤。この変更の MODIFIED 011 も 500 文字を超え、common-errors の警告が 1 つ増えた（仕様 PR の段の `openspec validate range-read-incremental --strict` は通っていた）。承認済みの文なので、この実装 PR では書き換えない。分けるなら次の仕様 PR で
