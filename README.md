@@ -145,6 +145,23 @@ Shared options: `outputFile`, `overwrite`, `returnBase64`, `allowBreakingSignatu
 > - `preserveSignatures: true` — appends an ISO 32000 incremental update that leaves the existing bytes unchanged (§12.8.1 NOTE 1). With `outputFile` (and without `returnBase64`), the input is read in parts of at most 64 KiB and the output is a copy of the input with the update appended. For `set_metadata`, `add_annotation`, `add_bookmarks` and `attach_file`, memory use does not grow with the input (199 MiB and 157 MiB signed inputs: 101–108 MiB), and the input size limit below does not apply to them (v0.41.0). `stamp_page_numbers`, `add_watermark` and `ensure_tagged` rewrite page content streams, so their memory grows with the size of those streams (444–473 MiB for a 150 MiB content stream). If the input changes while it is read, the edit is refused with `INVALID_ARGUMENT` (`detail.reason: "FILE_CHANGED"`) and no output is written. Refused when no array fits this file; when some arrays do not fit or were not checked, the response's `warnings` say how many. Supported by every editing tool that adds to a document: `add_annotation`, `set_metadata`, `add_bookmarks`, `tag_form_fields`, `ensure_tagged`, `attach_file`, `stamp_page_numbers`, `add_watermark` (on tagged PDFs the structure-tree changes ride the same increment)
 > - `allowBreakingSignatures: true` — rewrite the whole file anyway, invalidating the signatures. The `warnings` say that the signature dictionaries remain in the output with `/ByteRange` values that describe the input, not the output
 > - Certified documents (DocMDP) are refused when the change type is not permitted by the certification level (§12.8.2.2)
+
+> [!IMPORTANT]
+> **Editing encrypted PDFs**: pdf-writer-mcp does not rewrite an encrypted file as a whole. With `preserveSignatures: true`, eight tools append an incremental update whose strings and streams are encrypted with the key of the document (ISO 32000-2 §7.5.6, §7.6.2), whether or not the file is signed. Everything else on an encrypted input is refused with `ENCRYPTED_PDF`.
+>
+> - Which files: the Standard security handler with `V` 5, `R` 6 and `AESV3` (AES-256), opened with the empty user password, with `/Perms` agreeing with `/P` and an unbroken `/Prev` chain. Otherwise `detail.encryption.reason` says why: `KEY_NOT_DERIVED`, `UNSUPPORTED_ENCRYPTION`, `PERMS_MISMATCH` or `BROKEN_CHAIN`. There is no `password` argument
+> - Permissions: the file is opened with user access, so the tools keep to the permissions in `/P` (§7.6.4.2 Table 22). ISO 32000-2 puts that duty on PDF readers (§7.6.4.1) and has no sentence about writers; following it here is this server's policy. An edit that `/P` does not allow is refused with `ENCRYPTION_PERMISSION_DENIED` (`detail.p`, `detail.requiredBits`, `detail.missingBits`), and the error does not suggest decrypting the file
+>
+>   | Tool | Bits of `/P` it needs |
+>   | --- | --- |
+>   | `add_bookmarks` | 11 (Table 22 names bookmarks) |
+>   | `add_annotation` | 6; in a tagged PDF, 6 and 4 |
+>   | `tag_form_fields` | 6 and 4 |
+>   | `set_metadata`, `attach_file`, `ensure_tagged`, `stamp_page_numbers`, `add_watermark` | 4 (an interpretation: Table 22 does not name these edits) |
+>
+> - `ensure_pdfa`, `fill_form`, `flatten_form` and the page tools (`merge_pdfs`, `split_pdf`, `extract_pages`, `delete_pages`, `reorder_pages`, `rotate_pages`) refuse encrypted files
+> - The initialization vectors are random, so two runs with the same arguments give different bytes after the input, even with `SOURCE_DATE_EPOCH` set
+> - Checked with pyHanko-signed AES-256 files: after each of the eight tools, `qpdf --check` reports no errors, and poppler's `pdfsig` and pdf-verify-mcp's `verify_signatures` report the signature as valid, as before the edit. Not checked in Acrobat
 >
 > Measured: stacked increments on a really-signed PDF keep pdf-verify-mcp reporting **VALID**, and incremental structure updates on tagged PDFs stay veraPDF **COMPLIANT (106/106)**.
 
@@ -338,7 +355,7 @@ Errors are structured, following the same contract as `pdf-reader-mcp`: a stable
 }
 ```
 
-Codes: `INVALID_ARGUMENT`, `DOC_NOT_FOUND`, `FONT_NOT_FOUND`, `INVALID_PDF`, `ENCRYPTED_PDF`, `UNSUPPORTED_PDF_FEATURE` (XFA), `FILE_TOO_LARGE`, `INTERNAL_ERROR`, and the writer guards `SIGNED_PDF` (`allowBreakingSignatures`), `TAGGED_PDF` (`allowBreakingTags`), `FONT_REQUIRED` (`fontPath`), `MISSING_GLYPH` (`onMissingGlyph`).
+Codes: `INVALID_ARGUMENT`, `DOC_NOT_FOUND`, `FONT_NOT_FOUND`, `INVALID_PDF`, `ENCRYPTED_PDF`, `ENCRYPTION_PERMISSION_DENIED`, `UNSUPPORTED_PDF_FEATURE` (XFA), `FILE_TOO_LARGE`, `INTERNAL_ERROR`, and the writer guards `SIGNED_PDF` (`allowBreakingSignatures`), `TAGGED_PDF` (`allowBreakingTags`), `FONT_REQUIRED` (`fontPath`), `MISSING_GLYPH` (`onMissingGlyph`).
 
 Since v0.23.3 every error carries `retryable`, fixed per code (PDF family contract, pdf-agent-stack `docs/specs/06` §2.3): `true` for `INVALID_ARGUMENT`, `FONT_REQUIRED`, `FONT_NOT_FOUND`, `MISSING_GLYPH`, `SIGNED_PDF`, `TAGGED_PDF` and (since v0.36.0) `FILE_TOO_LARGE` — changing an argument, a flag or the server's settings can make the same edit succeed — and `false` for the rest. `error`, `hint` and `next_actions[].reason` are English; the values of `next_actions[].action` and `example` do not change.
 

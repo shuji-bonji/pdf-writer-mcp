@@ -16,12 +16,16 @@ import type { EditResult, EnsureTaggedArgs, EnsureTaggedResult } from '../types/
 import { logger } from '../utils/logger.js';
 import { assertDocMdpAllows } from './doc-mdp.js';
 import { openForEdit } from './edit-open.js';
+import { ENCRYPTED_APPEND } from './encrypted-append.js';
 import { appendOpened } from './incremental-append.js';
 import { saveOpened } from './output-edited.js';
 import { ensureTaggedStructure } from './tagged-cos.js';
 
 export async function ensureTagged(args: EnsureTaggedArgs): Promise<EnsureTaggedResult> {
-  const opened = await openForEdit(args.inputPath, args);
+  const opened = await openForEdit(args.inputPath, {
+    ...args,
+    encryptedAppend: ENCRYPTED_APPEND.ensure_tagged,
+  });
 
   // SPEC-WRITER-ENSURE-TAGGED-003（#17・#26）: 名乗る PDF/UA の part は入力の版で決める。
   // PDF/UA-1 は ISO 14289-1 §6.1 で版を 1.0〜1.7、PDF/UA-2 は ISO 14289-2 §6.1 で 2.0 とする。

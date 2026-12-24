@@ -53,9 +53,16 @@ import {
   maxInputPdfBytes,
   maxInputPdfCeilingBytes,
 } from '../constants.js';
-import { NEXT_ACTIONS, PdfWriterError } from '../errors.js';
+import { type EncryptionDetail, NEXT_ACTIONS, PdfWriterError } from '../errors.js';
 import type { CommonEditOptions } from '../types/index.js';
 import { logger } from '../utils/logger.js';
+import {
+  describeEncryption,
+  ENCRYPTED_APPEND_TOOLS,
+  type EncryptedAppendPolicy,
+  missingPermissionBits,
+  requiredPermissionBits,
+} from './encrypted-append.js';
 import { type FileByteSource, openFileByteSource } from './file-byte-source.js';
 import { largeFileAllowed, recordLargeFile } from './large-file.js';
 import {
@@ -66,6 +73,7 @@ import {
   viewOfBytes,
   viewOfSource,
 } from './signature-scan.js';
+import { isTaggedDoc } from './tagged-cos.js';
 
 const CTX = 'EditOpen';
 
@@ -153,6 +161,11 @@ export interface OpenedForEdit {
    * （SPEC-WRITER-COMMON-ERRORS-018・012）。出口が成功の応答の `warnings` に使う
    */
   readonly byteRanges: ByteRangeCounts;
+  /**
+   * 暗号化された文書か（SPEC-WRITER-INCREMENTAL-UPDATE-006）。`true` のときは増分更新でだけ書き、
+   * 足す文字列とストリームを文書の鍵で暗号化する
+   */
+  readonly encrypted: boolean;
 }
 
 /** 入力が使っていた相互参照の形を読み取る */
@@ -226,42 +239,144 @@ async function recoverXref(
   return { merged, sections, unreadable };
 }
 
+/** 署名辞書の数を文にする */
+function signatureCountText(found: number): string {
+  return `${found} signature dictionar${found === 1 ? 'y' : 'ies'} (/ByteRange)`;
+}
+
+const ENCRYPTION_REASON_TEXT: Record<NonNullable<EncryptionDetail['reason']>, string> = {
+  KEY_NOT_DERIVED: 'the key cannot be derived from the empty user password',
+  UNSUPPORTED_ENCRYPTION:
+    'it does not use the Standard security handler with V 5, R 6 and AESV3 for strings, streams and embedded files',
+  PERMS_MISMATCH:
+    'its /Perms entry does not agree with /P (ISO 32000-2 §7.6.4.4), so pdf-writer-mcp cannot tell which permissions apply',
+  BROKEN_CHAIN:
+    'its /Prev chain of cross-reference sections is broken, and the recovery reading cannot be combined with encryption',
+};
+
 /**
- * 暗号化された文書の拒否（SPEC-WRITER-COMMON-ERRORS-005。#10・F-08）。
+ * 暗号化された文書の拒否（SPEC-WRITER-COMMON-ERRORS-022・023。#10・F-08・#95）。
  *
- * 0.23.x は鍵を導ける文書にも導けない文書にも「先に復号せよ」だけを返し、family の
- * 中に復号する手段は無かった。`detail.keyDerived` で 2 つを分け、次の手を書き分ける。
+ * - `detail.encryption` に、鍵を導けたか・`V`・`R`・`P`・増分で書けるか・書けない理由を書く
+ * - `retry_with_preserveSignatures` は、呼び直せば通るときだけ案内する（`retry`）
+ * - 🔴 署名辞書を持つ文書に復号のコマンドを案内しない。復号はファイル全体を書き直すので、
+ *    `/ByteRange` が指すバイトが残らない（§12.8.1）
  */
 function encryptedError(
   absPath: string,
-  keyDerived: boolean,
+  encryption: EncryptionDetail,
   byteRanges: ByteRangeCounts,
-  cause?: string,
+  context: {
+    /** このツールが暗号化した増分を書けるか */
+    toolAppends: boolean;
+    /** `preserveSignatures: true` で呼び直せば通るか */
+    retry: boolean;
+    /** 呼び直しても `P` が許さないときの、足りないビット */
+    missingBits?: readonly number[];
+    cause?: string;
+  },
 ): PdfWriterError {
-  const error = keyDerived
-    ? `"${absPath}" is encrypted (trailer /Encrypt is present; ISO 32000-2 §7.5.5 Table 15). ` +
-      'It opens with the empty user password, but its streams would have to be re-encrypted on write, which pdf-writer-mcp does not do.'
-    : `"${absPath}" is encrypted and the key cannot be derived from the empty user password ` +
-      `(ISO 32000-2 §7.6.4.3.2)${cause ? `: ${cause}` : ''}`;
-  // 🔴 署名辞書を持つ暗号化文書に復号のコマンドを案内しない（SPEC-WRITER-COMMON-ERRORS-005）。
-  //    復号はファイル全体を書き直すので、/ByteRange が指すバイトが残らない（§12.8.1）
-  if (byteRanges.found > 0) {
-    return new PdfWriterError(error, 'ENCRYPTED_PDF', {
-      hint:
-        `The file also holds ${byteRanges.found} signature dictionar${byteRanges.found === 1 ? 'y' : 'ies'} (/ByteRange). ` +
-        'pdf-writer-mcp does not re-encrypt on write, so it has no way to edit this file while leaving ' +
-        'the bytes covered by /ByteRange in place. Decrypting it outside this server rewrites the whole ' +
-        'file, so the bytes that /ByteRange points to would not remain (ISO 32000-2 §12.8.1). ' +
-        'To only read it, pdf-reader-mcp and pdf-verify-mcp read it as it is.',
-      detail: { keyDerived, byteRanges },
-    });
+  const signed = byteRanges.found > 0;
+  const detail = { encryption, ...(signed ? { byteRanges } : {}) };
+  const readOnly = 'To only read it, pdf-reader-mcp and pdf-verify-mcp read it as it is.';
+  const signedNote = signed
+    ? ` The file also holds ${signatureCountText(byteRanges.found)}. Decrypting it outside this server rewrites the whole ` +
+      'file, so the bytes that /ByteRange points to would not remain (ISO 32000-2 §12.8.1).'
+    : '';
+  const appendTools = `${ENCRYPTED_APPEND_TOOLS.join(' / ')} with preserveSignatures: true`;
+
+  if (!encryption.keyDerived) {
+    return new PdfWriterError(
+      `"${absPath}" is encrypted and the key cannot be derived from the empty user password ` +
+        `(ISO 32000-2 §7.6.4.3.2)${context.cause ? `: ${context.cause}` : ''}`,
+      'ENCRYPTED_PDF',
+      {
+        hint: signed
+          ? `pdf-writer-mcp takes no password, so it cannot open this file.${signedNote} pdf-verify-mcp can read it when given the password.`
+          : 'pdf-writer-mcp takes no password. Decrypt it with the user password outside this server (for example: qpdf --password=<user password> --decrypt in.pdf out.pdf), then pass the decrypted copy. pdf-verify-mcp can read it when given the password.',
+        detail,
+      },
+    );
   }
-  return new PdfWriterError(error, 'ENCRYPTED_PDF', {
-    hint: keyDerived
-      ? 'pdf-writer-mcp cannot edit encrypted files. This one opens with the empty user password, so it can be decrypted outside this server (for example: qpdf --decrypt in.pdf out.pdf) and the decrypted copy edited. To only read it, pdf-reader-mcp and pdf-verify-mcp read it as it is.'
-      : 'pdf-writer-mcp cannot edit encrypted files and takes no password. Decrypt it with the user password outside this server (for example: qpdf --password=<user password> --decrypt in.pdf out.pdf), then pass the decrypted copy. pdf-verify-mcp can read it when given the password.',
-    detail: { keyDerived },
-  });
+
+  const head = `"${absPath}" is encrypted (trailer /Encrypt is present; ISO 32000-2 §7.5.5 Table 15).`;
+  const decryptOutside = signed
+    ? signedNote
+    : ' It opens with the empty user password, so it can be decrypted outside this server (for example: qpdf --decrypt in.pdf out.pdf) and the decrypted copy edited.';
+
+  if (!encryption.appendable) {
+    const why = ENCRYPTION_REASON_TEXT[encryption.reason ?? 'UNSUPPORTED_ENCRYPTION'];
+    return new PdfWriterError(
+      `${head} pdf-writer-mcp writes to an encrypted file only as an encrypted incremental update, and it cannot do so for this file: ${why}.`,
+      'ENCRYPTED_PDF',
+      { hint: `pdf-writer-mcp cannot edit this file.${decryptOutside} ${readOnly}`, detail },
+    );
+  }
+
+  if (!context.toolAppends) {
+    return new PdfWriterError(
+      `${head} This tool rewrites the whole file, which would mean encrypting every string and stream again; pdf-writer-mcp does not do that.`,
+      'ENCRYPTED_PDF',
+      {
+        hint:
+          `Edits that can be appended as an encrypted incremental update are ${appendTools}, ` +
+          `as far as the document's permissions (/P) allow them.${decryptOutside} ${readOnly}`,
+        detail,
+      },
+    );
+  }
+
+  if (!context.retry) {
+    return new PdfWriterError(
+      `${head} pdf-writer-mcp does not rewrite an encrypted file as a whole, and the document's permissions ` +
+        `(/P ${encryption.p}) do not allow this edit as an incremental update either ` +
+        `(bit ${(context.missingBits ?? []).join(', ')} of ISO 32000-2 §7.6.4.2 Table 22 is 0).`,
+      'ENCRYPTED_PDF',
+      {
+        hint: `pdf-writer-mcp opens the file with user access (the empty user password) and keeps to its permissions. ${readOnly}`,
+        detail,
+      },
+    );
+  }
+
+  return new PdfWriterError(
+    `${head} pdf-writer-mcp does not rewrite an encrypted file as a whole, but it can append this edit as an ` +
+      "incremental update whose strings and streams are encrypted with the document's key (ISO 32000-2 §7.5.6, §7.6.2).",
+    'ENCRYPTED_PDF',
+    {
+      hint:
+        'Call the same tool again with preserveSignatures: true. On an encrypted file the flag means ' +
+        '"append an incremental update", whether or not the file is signed. The existing bytes stay as they are.',
+      next_actions: [NEXT_ACTIONS.preserveSignatures()],
+      detail,
+    },
+  );
+}
+
+/**
+ * 暗号化辞書の `P` が許さない操作の拒否（SPEC-WRITER-COMMON-ERRORS-024・025。#95）。
+ *
+ * 🔴 復号のコマンドと `allowBreakingSignatures` を案内しない。許可を回避する手になる。
+ */
+function permissionDeniedError(
+  absPath: string,
+  p: number,
+  requiredBits: number[],
+  missingBits: number[],
+): PdfWriterError {
+  return new PdfWriterError(
+    `"${absPath}" is encrypted and its permissions (/P ${p}) do not allow this edit: ` +
+      `bit ${missingBits.join(', ')} of ISO 32000-2 §7.6.4.2 Table 22 is 0 (this tool needs bit ${requiredBits.join(', ')}).`,
+    'ENCRYPTION_PERMISSION_DENIED',
+    {
+      hint:
+        'pdf-writer-mcp opens the file with user access (the empty user password) and keeps to the ' +
+        'permissions the document gives to user access. Bit 4 covers changes to the contents, bit 6 ' +
+        'annotations and form fields, bit 11 document assembly such as bookmarks. ' +
+        'To only read the file, pdf-reader-mcp and pdf-verify-mcp read it as it is.',
+      detail: { p, requiredBits, missingBits },
+    },
+  );
 }
 
 /**
@@ -448,6 +563,11 @@ export async function openForEdit(
      * add_bookmarks・attach_file）だけが渡す。内容ストリームを書き換えるツールは渡さない
      */
     rangeReadWithoutSizeLimit?: boolean;
+    /**
+     * 暗号化した増分を書けるツールが、要る `P` のビットを渡す（SPEC-WRITER-COMMON-ERRORS-024）。
+     * 渡さないツールは、暗号化文書を今までどおり `ENCRYPTED_PDF` で断る
+     */
+    encryptedAppend?: EncryptedAppendPolicy;
   },
 ): Promise<OpenedForEdit> {
   const absPath = resolve(filePath);
@@ -482,10 +602,9 @@ export async function openForEdit(
   // stat と読みのあいだにファイルが大きくなった場合の保険
   if (!rangeRead) checkInputSize(length);
 
-  // 🔴 SPEC-WRITER-COMMON-ERRORS-004（#10・F-21）: 暗号化を署名より先に確かめる。
+  // 🔴 SPEC-WRITER-COMMON-ERRORS-022（#10・F-21・#95）: 暗号化を署名より先に確かめる。
   // 0.23.x は署名を先に見て SIGNED_PDF と preserveSignatures の再試行を案内し、
-  // 案内どおりの再試行を ENCRYPTED_PDF で断っていた。暗号化された文書は
-  // どのフラグでも編集できないので、実行できない再試行を案内しない。
+  // 案内どおりの再試行を ENCRYPTED_PDF で断っていた。実行できない再試行を案内しない。
   let editor: PdfDocumentEditor;
   try {
     editor = await PdfDocumentEditor.open(input);
@@ -500,7 +619,14 @@ export async function openForEdit(
     const encrypted = e instanceof EncryptionError || /encrypt/i.test(cause);
     // SPEC-WRITER-COMMON-ERRORS-018: 暗号化された文書はオブジェクトを読めないことがあるので、
     // バイト列の走査で数える（/ByteRange と /SubFilter は平文）
-    if (encrypted) throw encryptedError(absPath, false, countByteRanges(viewOf(input)), cause);
+    if (encrypted) {
+      throw encryptedError(
+        absPath,
+        { keyDerived: false, appendable: false, reason: 'KEY_NOT_DERIVED' },
+        countByteRanges(viewOf(input)),
+        { toolAppends: opts.encryptedAppend !== undefined, retry: false, cause },
+      );
+    }
     throw new PdfWriterError(
       `Failed to parse PDF "${absPath}" (corrupted?): ${cause}`,
       'INVALID_PDF',
@@ -508,9 +634,30 @@ export async function openForEdit(
   }
 
   // 🔴 暗号化は「読めたかどうか」では決まらない。§7.5.5 Table 15 の /Encrypt が
-  // あれば、ストリームは暗号文のままなので、書き戻すと中身が壊れる
-  if (dictGet(editor.base.trailer, 'Encrypt') !== undefined) {
-    throw encryptedError(absPath, true, countByteRanges(viewOf(input)));
+  // あれば、ストリームは暗号文のままなので、全体を書き戻すと中身が壊れる。
+  // SPEC-WRITER-COMMON-ERRORS-022〜024・INCREMENTAL-UPDATE-006（#95）: 増分で書ける文書と
+  // ツールで、`preserveSignatures: true` があり、`P` が許すときだけ先へ進む
+  const encrypted = dictGet(editor.base.trailer, 'Encrypt') !== undefined;
+  if (encrypted) {
+    const encryption = describeEncryption(editor.base);
+    const policy = opts.encryptedAppend;
+    const refuse = (context: { retry: boolean; missingBits?: readonly number[] }) =>
+      encryptedError(absPath, encryption, countByteRanges(viewOf(input)), {
+        toolAppends: policy !== undefined,
+        ...context,
+      });
+    if (policy === undefined || !encryption.appendable || encryption.p === undefined) {
+      throw refuse({ retry: false });
+    }
+    const requiredBits = requiredPermissionBits(policy, await isTaggedDoc(editor));
+    const missingBits = missingPermissionBits(encryption.p, requiredBits);
+    source?.assertUnchanged();
+    if (!opts.preserveSignatures) {
+      throw refuse({ retry: missingBits.length === 0, missingBits });
+    }
+    if (missingBits.length > 0) {
+      throw permissionDeniedError(absPath, encryption.p, requiredBits, missingBits);
+    }
   }
 
   // SPEC-WRITER-COMMON-ERRORS-018・013・016: 暗号化されていない文書は、相互参照の間接オブジェクトの
@@ -535,7 +682,17 @@ export async function openForEdit(
   const stop = editor.base.chainStop;
   if (stop.kind === 'complete') {
     const byteRanges = await guardSignatures(editor);
-    return { editor, absPath, input, length, source, xref: { kind: 'chain' }, form, byteRanges };
+    return {
+      editor,
+      absPath,
+      input,
+      length,
+      source,
+      xref: { kind: 'chain' },
+      form,
+      byteRanges,
+      encrypted,
+    };
   }
 
   // --- 回復読み ---
@@ -588,6 +745,8 @@ export async function openForEdit(
     source,
     form,
     byteRanges,
+    // 暗号化文書は回復読みに来ない（`BROKEN_CHAIN` で断っている）
+    encrypted: false,
     xref: {
       kind: 'recovered',
       stop: stop.kind,

@@ -23,6 +23,7 @@ import type { AddBookmarksArgs, EditResult } from '../types/index.js';
 import { logger } from '../utils/logger.js';
 import { assertDocMdpAllows } from './doc-mdp.js';
 import { openForEdit } from './edit-open.js';
+import { ENCRYPTED_APPEND } from './encrypted-append.js';
 import { appendOpened } from './incremental-append.js';
 import { countBookmarks, setBookmarks } from './outline.js';
 import { saveOpened } from './output-edited.js';
@@ -52,7 +53,11 @@ export async function addBookmarks(args: AddBookmarksArgs): Promise<EditResult> 
   }
 
   // SPEC-WRITER-INCREMENTAL-UPDATE-005: 範囲ごとに読む増分更新は大きさで断らない
-  const opened = await openForEdit(args.inputPath, { ...args, rangeReadWithoutSizeLimit: true });
+  const opened = await openForEdit(args.inputPath, {
+    ...args,
+    rangeReadWithoutSizeLimit: true,
+    encryptedAppend: ENCRYPTED_APPEND.add_bookmarks,
+  });
   const preserve = args.preserveSignatures === true;
   if (preserve) {
     // §12.8.2.2: しおりは「許される変更の種類」に入っていない

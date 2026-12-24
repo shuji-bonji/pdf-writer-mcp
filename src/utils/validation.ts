@@ -199,7 +199,11 @@ const zPreserveSignatures = z
     'Edit a signed PDF by appending an incremental update (ISO 32000-2 §7.5.6), which leaves the ' +
       'existing bytes unchanged (§12.8.1 NOTE 1). Default false. Refused when no /ByteRange array ' +
       'fits this file (it was rewritten after signing). Changes beyond the certification (DocMDP) ' +
-      'permission level are refused. To check the signatures, use pdf-verify-mcp verify_signatures.',
+      'permission level are refused. To check the signatures, use pdf-verify-mcp verify_signatures. ' +
+      'An encrypted PDF (Standard handler, V 5, R 6, AESV3, empty user password) is edited only with ' +
+      'this flag, signed or not: the added strings and streams are encrypted with the key of the ' +
+      'document, and an edit that its permissions (/P) do not allow is refused with ' +
+      'ENCRYPTION_PERMISSION_DENIED. ensure_pdfa refuses encrypted files.',
   );
 
 export const setMetadataShape = {
@@ -371,7 +375,10 @@ export const addAnnotationShape = {
         'existing bytes unchanged (ISO 32000-2 §12.8.1 NOTE 1). Default false. Refused when no ' +
         '/ByteRange array fits this file. ' +
         'In tagged PDFs the enclosure in an Annot structure element rides the same update, preserving ' +
-        'PDF/UA conformance. Under a certification signature (DocMDP), allowed only at P=3.',
+        'PDF/UA conformance. Under a certification signature (DocMDP), allowed only at P=3. ' +
+        'An encrypted PDF (Standard handler, V 5, R 6, AESV3, empty user password) is edited only ' +
+        'with this flag, and only when its permissions (/P) set bit 6 (and bit 4 in a tagged PDF); ' +
+        'the annotation is encrypted with the key of the document.',
     ),
   ...commonEditShape,
 } as const;

@@ -148,6 +148,23 @@ XMP を書き直すツール（`set_metadata`・`ensure_pdfa`）は、渡され�
 >
 > 実測: 実署名（CMS）PDF への多段の増分後も署名 **VALID**、タグ付き文書への増分構造更新後も veraPDF **COMPLIANT（106/106）**。
 
+> [!IMPORTANT]
+> **暗号化された PDF の編集**: pdf-writer-mcp は、暗号化されたファイルの全体を書き直しません。`preserveSignatures: true` を付けると、8 つのツールが増分更新を追記します。足す文字列とストリームは、その文書の鍵で暗号化します（ISO 32000-2 §7.5.6・§7.6.2）。署名の有無は問いません。暗号化された入力へのそれ以外の編集は、`ENCRYPTED_PDF` で断ります。
+>
+> - 対象のファイル: Standard セキュリティハンドラーで、`V` 5・`R` 6・`AESV3`（AES-256）。空の利用者パスワードで開けて、`/Perms` と `/P` が合い、`/Prev` の鎖が切れていないもの。対象でないときは、`detail.encryption.reason` に理由が入ります（`KEY_NOT_DERIVED`・`UNSUPPORTED_ENCRYPTION`・`PERMS_MISMATCH`・`BROKEN_CHAIN`）。`password` の引数はありません
+> - 許可: 利用者アクセスで開くので、`/P` の許可（§7.6.4.2 Table 22）に従います。ISO 32000-2 がこの義務を課している相手は PDF reader で（§7.6.4.1）、書く側についての文はありません。ここで従うのは、このサーバーの方針です。`/P` が許さない編集は `ENCRYPTION_PERMISSION_DENIED` で断ります（`detail.p`・`detail.requiredBits`・`detail.missingBits`）。このエラーは、ファイルの復号を案内しません
+>
+>   | ツール | 要る `/P` のビット |
+>   | --- | --- |
+>   | `add_bookmarks` | 11（Table 22 がしおりを名指ししています） |
+>   | `add_annotation` | 6。タグ付きの PDF では 6 と 4 |
+>   | `tag_form_fields` | 6 と 4 |
+>   | `set_metadata`・`attach_file`・`ensure_tagged`・`stamp_page_numbers`・`add_watermark` | 4（解釈です。Table 22 はこれらの編集を名指ししていません） |
+>
+> - `ensure_pdfa`・`fill_form`・`flatten_form` と、ページを扱うツール（`merge_pdfs`・`split_pdf`・`extract_pages`・`delete_pages`・`reorder_pages`・`rotate_pages`）は、暗号化されたファイルを断ります
+> - 初期化ベクトルは乱数です。`SOURCE_DATE_EPOCH` を設定しても、同じ引数の 2 回の実行で、入力より後ろのバイト列は同じになりません
+> - 確かめた範囲: pyHanko で署名した AES-256 のファイルに 8 つのツールを当て、`qpdf --check` がエラーを出さないこと、poppler の `pdfsig` と pdf-verify-mcp の `verify_signatures` が編集の前と同じく署名を有効と報告することを確かめました。Acrobat では確かめていません
+
 ### タグ無し PDF への足場作り（`ensure_tagged`）
 
 `ensure_tagged` は既存 PDF を PDF/UA-1 の「器」に載せます。タグ付き入力では構造木を温存し、欠落した文書要件（`MarkInfo` / `/Lang` / `DisplayDocTitle` / XMP）のみ補修します。構造木を持たない文書には、各ページの内容を 1 つの `P` 要素で包む**最小限の足場**を新設します — 本文が支援技術から到達可能になり veraPDF も通ります（実測 106/106）。
@@ -306,7 +323,7 @@ veraPDF 1.30.0 で実測: `pdfa-4` **109/109 COMPLIANT**。CSV を添付した�
 }
 ```
 
-コード一覧: `INVALID_ARGUMENT` / `DOC_NOT_FOUND` / `FONT_NOT_FOUND` / `INVALID_PDF` / `ENCRYPTED_PDF` / `UNSUPPORTED_PDF_FEATURE`（XFA）/ `FILE_TOO_LARGE` / `INTERNAL_ERROR`、および writer 固有ガードの `SIGNED_PDF`（`allowBreakingSignatures`）/ `TAGGED_PDF`（`allowBreakingTags`）/ `FONT_REQUIRED`（`fontPath`）/ `MISSING_GLYPH`（`onMissingGlyph`）。
+コード一覧: `INVALID_ARGUMENT` / `DOC_NOT_FOUND` / `FONT_NOT_FOUND` / `INVALID_PDF` / `ENCRYPTED_PDF` / `ENCRYPTION_PERMISSION_DENIED` / `UNSUPPORTED_PDF_FEATURE`（XFA）/ `FILE_TOO_LARGE` / `INTERNAL_ERROR`、および writer 固有ガードの `SIGNED_PDF`（`allowBreakingSignatures`）/ `TAGGED_PDF`（`allowBreakingTags`）/ `FONT_REQUIRED`（`fontPath`）/ `MISSING_GLYPH`（`onMissingGlyph`）。
 
 v0.23.3 から、どのエラーも `retryable` を持ちます。値は code ごとに 1 つです（PDF family の規約 pdf-agent-stack `docs/specs/06` §2.3）。`INVALID_ARGUMENT`・`FONT_REQUIRED`・`FONT_NOT_FOUND`・`MISSING_GLYPH`・`SIGNED_PDF`・`TAGGED_PDF` と、v0.36.0 からは `FILE_TOO_LARGE` が `true`（引数・フラグ・サーバーの設定を変えれば同じ編集が通る）、ほかは `false` です。`error`・`hint`・`next_actions[].reason` は英語で、`next_actions[].action` と `example` の値は変えません。
 

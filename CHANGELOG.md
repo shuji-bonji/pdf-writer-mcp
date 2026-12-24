@@ -2,6 +2,65 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+Added `SPEC-WRITER-COMMON-ERRORS-022` to `025` and `SPEC-WRITER-INCREMENTAL-UPDATE-006` and `007`;
+removed `SPEC-WRITER-COMMON-ERRORS-004` and `005`. OpenSpec change `encrypted-incremental-update` (#95).
+
+### Added
+
+- **Eight tools append an encrypted incremental update to an encrypted PDF** (#95). With
+  `preserveSignatures: true`, `set_metadata`, `add_bookmarks`, `add_annotation`, `attach_file`,
+  `tag_form_fields`, `ensure_tagged`, `stamp_page_numbers` and `add_watermark` now edit a file
+  encrypted with the Standard security handler, `V` 5, `R` 6 and `AESV3`, opened with the empty
+  user password. The strings and streams of the update are encrypted with the key of the document
+  (ISO 32000-2 §7.6.2), the existing bytes stay as they are (§7.5.6), and the update uses the same
+  cross-reference form as the section before it. On an encrypted file the flag means "append an
+  incremental update" whether or not the file is signed.
+- **`ENCRYPTION_PERMISSION_DENIED`** (`retryable: false`). The file is opened with user access, so
+  an edit that the permissions in `/P` (§7.6.4.2 Table 22) do not allow is refused, with
+  `detail.p`, `detail.requiredBits` and `detail.missingBits`. `add_bookmarks` needs bit 11;
+  `add_annotation` bit 6 (bits 6 and 4 in a tagged PDF); `tag_form_fields` bits 6 and 4; the other
+  five bit 4. ISO 32000-2 puts the duty to follow `/P` on PDF readers (§7.6.4.1) and has no
+  sentence about writers: following it is this server's policy. Table 22 names only bookmarks
+  (bit 11) and annotations (bit 6); placing the other edits under bit 4 is an interpretation. The
+  error does not suggest decrypting the file.
+- **`detail.encryption` on `ENCRYPTED_PDF`**: `keyDerived`, `v`, `r`, `p`, `appendable`, and, when
+  the file cannot take an encrypted update, `reason` (`KEY_NOT_DERIVED`, `UNSUPPORTED_ENCRYPTION`,
+  `PERMS_MISMATCH`, `BROKEN_CHAIN`).
+
+### Changed
+
+- **`detail.keyDerived` of `ENCRYPTED_PDF` moved to `detail.encryption.keyDerived`.**
+- `ENCRYPTED_PDF` on a file that can take an encrypted update now carries
+  `next_actions: [retry_with_preserveSignatures]` when the tool and `/P` allow the edit, and its
+  `hint` no longer suggests `qpdf --decrypt` for such a file.
+- An encrypted incremental update is not reproducible: the initialization vectors (§7.6.3.3) come
+  from `crypto.getRandomValues`, so two runs with the same arguments and `SOURCE_DATE_EPOCH` give
+  different bytes after the input. Updates to unencrypted files are byte-identical as before.
+- normativepdf 0.13.1 → 0.16.0 (`PdfDocument.updateEncryptor`, `random` on the update options,
+  `encryption.p`).
+
+### Still refused
+
+- Encrypted input without `preserveSignatures`; `ensure_pdfa`, `fill_form`, `flatten_form` and the
+  page tools on any encrypted input; `V` 4 and below, `AESV2`, RC4, a file that needs a password
+  (there is no `password` argument), a file whose `/Perms` does not agree with `/P`, and an
+  encrypted file with a broken `/Prev` chain.
+
+### How it was checked
+
+- 18 acceptance tests with files built by normativepdf's `encryptPdf`; 13 of them fail when `src/`
+  is reverted. They reopen the output with normativepdf itself, so they do not show that another
+  reader can read it.
+- Independent readers, by hand: 12 AES-256 files encrypted with pikepdf and signed with pyHanko
+  (five values of `/P`, table and stream cross-references) and one unsigned file, 64 outputs from
+  the eight tools, alone and one after another. `qpdf --check` reports no errors or warnings on
+  all 64; `qpdf --decrypt` shows the added text in the clear and the appended bytes do not (except
+  XMP in the file with `EncryptMetadata false`, which stays unencrypted (§7.6.4.2 Table 21)); the
+  49 signed outputs are valid in poppler's `pdfsig` and in pdf-verify-mcp 0.47.1
+  `verify_signatures`, as before the edit. Not checked in Acrobat.
+
 ## [0.42.2] - 2026-12-20
 
 Added `SPEC-WRITER-FORM-OPTIONS-001`. OpenSpec change `inherit-button-opt` (pdf-reader-mcp#130).

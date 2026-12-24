@@ -19,11 +19,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
-import { encryptPdf, writeFile as writeCos } from 'normativepdf';
+import { writeFile as writeCos } from 'normativepdf';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildServer } from '../src/server.js';
 import { asPublic } from './helpers/public-args.js';
-import { withSignatureField } from './helpers/signature-field.js';
 
 let client: Client;
 let dir: string;
@@ -78,25 +77,6 @@ function minimalObjects() {
   ];
 }
 
-function encrypted(userPassword: string): Uint8Array {
-  let seed = 7;
-  const random = (length: number) =>
-    Uint8Array.from({ length }, () => {
-      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-      return seed & 0xff;
-    });
-  return encryptPdf(minimalObjects() as never, dict({ Size: int(4), Root: ref(1) }), {
-    method: 'AESV3',
-    userPassword: new TextEncoder().encode(userPassword),
-    ownerPassword: new TextEncoder().encode('owner'),
-    random,
-  });
-}
-
-// 暗号化された文書の検体だけに使う（暗号化された文書はバイト列の走査で数える。011）
-const SIG_MARKER = Buffer.from('\n% fixture marker: /ByteRange [0 1 2 3]\n', 'latin1');
-const withSigMarker = (bytes: Uint8Array) => Buffer.concat([Buffer.from(bytes), SIG_MARKER]);
-
 /** `/Resources` の無いページ（ISO 32000-2 §7.7.3.3 Table 31 の Required; inheritable に反する） */
 function pageWithoutResources(): Buffer {
   const objects = [
@@ -117,10 +97,6 @@ function pageWithoutResources(): Buffer {
 }
 
 const files = {
-  encSigned: '',
-  encOpen: '',
-  encLocked: '',
-  plainSigned: '',
   plain: '',
   noResources: '',
   aFile: '',
@@ -134,16 +110,10 @@ beforeAll(async () => {
     writeFileSync(p, bytes);
     return p;
   };
-  files.encSigned = put('enc-signed.pdf', withSigMarker(encrypted('')));
-  files.encOpen = put('enc-open.pdf', encrypted(''));
-  files.encLocked = put('enc-locked.pdf', encrypted('secret'));
   const plain = writeCos(minimalObjects() as never, dict({ Size: int(4), Root: ref(1) }), {
     version: '1.7',
   });
   files.plain = put('plain.pdf', plain);
-  // 暗号化されていない文書は、署名フィールドから辿って数える（SPEC-WRITER-COMMON-ERRORS-018）。
-  // 暗号化された文書はバイト列の走査のままなので、上の encSigned はコメントの行のままでよい
-  files.plainSigned = put('plain-signed.pdf', await withSignatureField(plain));
   files.noResources = put('no-resources.pdf', pageWithoutResources());
   files.aFile = put('a-file.txt', Buffer.from('not a folder\n'));
   files.lockedDir = join(dir, 'locked-dir');
@@ -162,54 +132,6 @@ afterAll(async () => {
 });
 
 const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
-
-describe('SPEC-WRITER-COMMON-ERRORS-004 編集の入口は、暗号化を署名より先に確かめる', () => {
-  it('SPEC-WRITER-COMMON-ERRORS-004 署名付きの暗号化文書は ENCRYPTED_PDF', async () => {
-    const { isError, body } = await call('set_metadata', {
-      inputPath: files.encSigned,
-      outputPath: join(dir, 'never-1.pdf'),
-      title: 'x',
-    });
-    expect(isError).toBe(true);
-    expect(body.code).toBe('ENCRYPTED_PDF');
-    const actions = (body.next_actions ?? []).map((a: { action: string }) => a.action);
-    expect(actions).not.toContain('retry_with_preserveSignatures');
-  });
-
-  it('SPEC-WRITER-COMMON-ERRORS-004 暗号化されていない署名付き文書は今までどおり SIGNED_PDF', async () => {
-    const { body } = await call('set_metadata', {
-      inputPath: files.plainSigned,
-      outputPath: join(dir, 'never-2.pdf'),
-      title: 'x',
-    });
-    expect(body.code).toBe('SIGNED_PDF');
-    expect(body.next_actions[0].action).toBe('retry_with_preserveSignatures');
-  });
-});
-
-describe('SPEC-WRITER-COMMON-ERRORS-005 暗号化文書の拒否は、鍵を導けたかを分けて返す', () => {
-  it('SPEC-WRITER-COMMON-ERRORS-005 鍵を導ける暗号化文書', async () => {
-    const { body } = await call('set_metadata', {
-      inputPath: files.encOpen,
-      outputPath: join(dir, 'never-3.pdf'),
-      title: 'x',
-    });
-    expect(body.code).toBe('ENCRYPTED_PDF');
-    expect(body.detail?.keyDerived).toBe(true);
-    expect(body.hint).toMatch(/pdf-reader-mcp/);
-  });
-
-  it('SPEC-WRITER-COMMON-ERRORS-005 鍵を導けない暗号化文書', async () => {
-    const { body } = await call('set_metadata', {
-      inputPath: files.encLocked,
-      outputPath: join(dir, 'never-4.pdf'),
-      title: 'x',
-    });
-    expect(body.code).toBe('ENCRYPTED_PDF');
-    expect(body.detail?.keyDerived).toBe(false);
-    expect(body.hint).toMatch(/password/);
-  });
-});
 
 describe('SPEC-WRITER-COMMON-ERRORS-006 出力先に書けないときは INVALID_ARGUMENT にし、出力のパスを名指す', () => {
   it('SPEC-WRITER-COMMON-ERRORS-006 出力のフォルダーの位置にファイルがある', async () => {

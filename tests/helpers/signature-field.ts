@@ -103,7 +103,15 @@ export async function withSignatureField(
   // 追記する節の形は、直前の節に合わせる（相互参照ストリームの文書には相互参照ストリーム）
   const type = dictGet(editor.base.trailer, 'Type');
   const xref = type?.kind === 'name' && type.value === 'XRef' ? 'stream' : 'table';
-  const { bytes: draft } = await editor.appendUpdate({ xref });
+  // 暗号化された文書には、足すオブジェクトを文書の鍵で暗号化して書く（乱数は固定の列でよい）
+  let seed = 3;
+  const random = (length: number) =>
+    Uint8Array.from({ length }, () => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed & 0xff;
+    });
+  const encrypted = dictGet(editor.base.trailer, 'Encrypt') !== undefined;
+  const { bytes: draft } = await editor.appendUpdate(encrypted ? { xref, random } : { xref });
 
   // /ByteRange を、足した後のファイルの上で /Contents の < と > の前後を指す値に置き換える
   const out = Buffer.from(draft);

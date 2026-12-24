@@ -12,12 +12,17 @@ import { logger } from '../utils/logger.js';
 import { attachFile, listEmbeddedFiles } from './attachment-cos.js';
 import { assertDocMdpAllows } from './doc-mdp.js';
 import { openForEdit } from './edit-open.js';
+import { ENCRYPTED_APPEND } from './encrypted-append.js';
 import { appendOpened } from './incremental-append.js';
 import { saveOpened } from './output-edited.js';
 
 export async function attachFileToPdf(args: AttachFileArgs): Promise<AttachResult> {
   // SPEC-WRITER-INCREMENTAL-UPDATE-005: 範囲ごとに読む増分更新は大きさで断らない
-  const opened = await openForEdit(args.inputPath, { ...args, rangeReadWithoutSizeLimit: true });
+  const opened = await openForEdit(args.inputPath, {
+    ...args,
+    rangeReadWithoutSizeLimit: true,
+    encryptedAppend: ENCRYPTED_APPEND.attach_file,
+  });
   const preserve = args.preserveSignatures === true;
   if (preserve) {
     await assertDocMdpAllows(opened.editor, 'metadata-or-outline');

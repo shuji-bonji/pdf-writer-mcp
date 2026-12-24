@@ -35,6 +35,7 @@ import {
   ByteWriter,
   type CosObject,
   dictGet,
+  type EditorUpdateOptions,
   type PdfDocumentEditor,
   writeIndirectObject,
 } from 'normativepdf';
@@ -43,6 +44,7 @@ import { fileChangedError, outputWriteError, PdfWriterError } from '../errors.js
 import type { CommonEditOptions, EditResult } from '../types/index.js';
 import { logger } from '../utils/logger.js';
 import type { OpenedForEdit } from './edit-open.js';
+import { cryptoRandom } from './encrypted-append.js';
 import { FILE_BLOCK_SIZE, openFileByteSource } from './file-byte-source.js';
 import { describeOutput } from './output-declares.js';
 import { touchModDate } from './output-edited.js';
@@ -125,7 +127,7 @@ export async function appendOpened(
   let bytes: Uint8Array;
   try {
     // 追記する節の形は**直前の節に合わせる**（`edit-open.ts` の `SourceForm`）
-    const result = await editor.appendUpdate({ xref: opened.form.xref });
+    const result = await editor.appendUpdate(updateOptions(opened));
     bytes = result.bytes;
   } catch (e) {
     throw appendError(opened, e);
@@ -160,6 +162,16 @@ export async function appendOpened(
   return result;
 }
 
+/**
+ * 追記する節の形は直前の節に合わせる。暗号化された文書では、足す文字列とストリームを
+ * 文書の鍵で暗号化するための乱数を渡す（SPEC-WRITER-INCREMENTAL-UPDATE-006・007）。
+ */
+function updateOptions(opened: OpenedForEdit): EditorUpdateOptions {
+  return opened.encrypted
+    ? { xref: opened.form.xref, random: cryptoRandom }
+    : { xref: opened.form.xref };
+}
+
 function appendError(opened: OpenedForEdit, e: unknown): PdfWriterError {
   if (e instanceof PdfWriterError) return e;
   const cause = e instanceof Error ? e.message : String(e);
@@ -183,7 +195,7 @@ async function appendToCopy(opened: OpenedForEdit, abs: string): Promise<EditRes
   const { editor, source } = opened;
   let section: Awaited<ReturnType<PdfDocumentEditor['appendUpdateSection']>>;
   try {
-    section = await editor.appendUpdateSection({ xref: opened.form.xref });
+    section = await editor.appendUpdateSection(updateOptions(opened));
   } catch (e) {
     source?.assertUnchanged();
     throw appendError(opened, e);

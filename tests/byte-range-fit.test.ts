@@ -281,25 +281,6 @@ const read = (path: string) => countByteRanges(readFileSync(path));
 const actionsOf = (body: Body): string[] =>
   (body.next_actions ?? []).map((a: { action: string }) => a.action);
 
-describe('SPEC-WRITER-COMMON-ERRORS-005 暗号化文書の拒否は、鍵を導けたかを分けて返す', () => {
-  it('SPEC-WRITER-COMMON-ERRORS-005 署名辞書を持つ暗号化文書は、復号の例を出さずに署名辞書があることを書く', async () => {
-    const { isError, body } = await call('set_metadata', {
-      inputPath: files.encSigned,
-      outputPath: join(dir, 'never-enc.pdf'),
-      title: 'x',
-    });
-    expect(isError).toBe(true);
-    expect(body.code).toBe('ENCRYPTED_PDF');
-    expect(body.detail?.keyDerived).toBe(true);
-    expect(body.detail?.byteRanges?.found).toBe(1);
-    expect(body.hint).toMatch(/\/ByteRange/);
-    expect(body.hint).toMatch(/pdf-reader-mcp/);
-    expect(body.hint).not.toMatch(/qpdf/);
-    expect(body.hint).not.toMatch(/--decrypt/);
-    expect(actionsOf(body)).not.toContain('retry_with_preserveSignatures');
-  });
-});
-
 describe('SPEC-WRITER-COMMON-ERRORS-018 署名辞書は相互参照の間接オブジェクトから、verify と同じ規則で数える', () => {
   it('SPEC-WRITER-COMMON-ERRORS-018 配列として読めない /ByteRange の文字列は数えない', async () => {
     expect(read(files.wordOnly).found).toBe(0);
