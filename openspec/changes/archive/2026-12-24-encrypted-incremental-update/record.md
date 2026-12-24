@@ -1,0 +1,24 @@
+# 記録: encrypted-incremental-update
+
+- 版: 提案の時点で pdf-writer-mcp 0.42.2。minor の案（0.43.0）。normativepdf を 0.13.1 から 0.16.0 に上げた
+- きっかけ: #95（暗号化した増分更新を、`P` を守る形で実装する予定）。normativepdf の口は shuji-bonji/normativepdf#25・#26・#27（0.16.0）
+- 人が判断した箇所: 仕様 PR #96 は、本人が承認のコミット（`approved: 2026-12-25`、`pr: 96`）を足してマージした。proposal の「人が判断すること」の 10 点は、書いた案のまま承認された
+- 条文: 2026-12-25 JST に pdf-spec-mcp 0.15.0（`iso32000-2`）で確かめた内容は proposal の表のとおり。読んでいないもの（§12.8.6、2020 年版より後の正誤表、ISO 19005 の暗号化の条文）は、実装でも読んでいない
+- 受入テスト: `tests/encrypted-incremental-update.test.ts`（18 件）。`src/` を main に戻すと 13 件が落ちる。残りの 5 件は「変わらない」ことの歯止め（022 の増分で書けないツール・`allowBreakingSignatures`・暗号化されていない署名付き文書、006 の `ensure_pdfa`、007 の暗号化されていない文書の再現）
+  - 検体は `tests/helpers/encrypted-specimens.ts`。`V` 5・`R` 6・`AESV3` は normativepdf の `encryptPdf`、`V` 4・`AESV2` は Algorithm 2 と 5 を手で計算して組んだ（文字列もストリームも無い文書）。`Perms` と `P` が合わない検体は、`/P -4` を `/P -8` に書き換えて作った
+  - 🔴 受入テストは、出力を同じ normativepdf で開き直している。独立した読み手での確認は、下の手元の確認だけである
+  - 検体は PDF 2.0 なので、`set_metadata` は題名を `/Info` ではなく XMP に書く（SPEC-WRITER-OUTPUT-VERSION-001）。006 の「`/Info` の `/Title` は … と読める」は、XMP の `dc:title` を復号して読む形でテストにした
+- 外したテスト: 004・005 の 5 件（`edit-refusals.test.ts` の 4 件、`byte-range-fit.test.ts` の 1 件）。同じ内容は 022・023 のテストが確かめる
+- 手元の確認（tasks 4.2。クラウドの Linux、qpdf 11.9.0、poppler の `pdfsig`、pdf-verify-mcp 0.47.1）:
+  - 検体: pikepdf 10.19.0 で暗号化し pyHanko 0.38.2 で署名した 13 個（作成スクリプトは shuji-bonji/normativepdf#25 のコメント）。`V` 5・`R` 6 が 12 個（`P` = -4・-1036・-1068・-300・-1324 × 表・相互参照ストリーム、`EncryptMetadata false`、署名なし）、`V` 4・`AESV2` が 1 個
+  - このブランチの `dist` を stdio で起動し、13 個 × 8 ツールを `preserveSignatures: true` で呼んだ。さらに `P` -4 の 4 個には、`ensure_tagged` → `tag_form_fields` → `set_metadata` → `add_bookmarks` → `add_annotation` → `attach_file` → `stamp_page_numbers` → `add_watermark` を前の出力に重ねて呼んだ
+  - 断り方: `V` 4 の検体は 8 ツールとも `ENCRYPTED_PDF`（`UNSUPPORTED_ENCRYPTION`）。`P` -1036 は `add_annotation` だけ、`P` -300 は `add_bookmarks` だけが通り、`P` -1068・-1324 は 8 ツールとも `ENCRYPTION_PERMISSION_DENIED`。`missingBits` は 024 の表のとおり
+  - 出力 64 個: `qpdf --check` は 64 個ともエラーも警告も無し。`qpdf --decrypt` で復号でき、足した文字列（題名・しおりの題・注釈の内容・添付の説明）は復号後の出力にあり、追記部分のバイト列には無い。例外は `EncryptMetadata false` の検体の XMP で、これは平文のまま書く（Table 21）
+  - 署名つきの出力 49 個: `pdfsig` は 49 個とも `Signature is Valid`（`Not total document signed`）、`verify_signatures` は 49 個とも署名 1 本が `valid`。編集の前と同じ
+  - 確かめていないもの: Acrobat での表示と署名パネル、所有者パスワードで開いた文書、オブジェクトストリームに入れた増分
+- 仕様と実装のずれ: 無し。細部で決めたこと:
+  - `detail.encryption.reason` の順: `UNSUPPORTED_ENCRYPTION` → `PERMS_MISMATCH` → `BROKEN_CHAIN`（2 つ以上に当たる文書は、先のものを返す）
+  - 増分で書けない方式かどうかは、normativepdf の `PdfDocument.updateEncryptor` が例外を投げるかで決める（条件を writer に書き写さない）。`EFF` が `AESV3` でない文書もここで断られる
+  - `preserveSignatures` が無く、呼び直しても `P` が許さない文書は、`ENCRYPTED_PDF`（`next_actions` なし）で、文に足りないビットを書く
+  - 全体を書き直す出口（`saveOpened`）は、暗号化された文書が来たら `INTERNAL_ERROR` で止める（入口で断るので来ないはずの道の歯止め）
+- `openspec validate --all --strict`: main でも common-errors と locations が 500 文字超で赤（この変更の前から）。CI の `openspec validate --all` は通る

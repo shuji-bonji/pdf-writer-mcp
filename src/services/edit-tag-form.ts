@@ -26,6 +26,7 @@ import { listFields, readAcroForm, usesXfa } from './acroform-read.js';
 import { tagWidgets } from './acroform-tag.js';
 import { assertDocMdpAllows } from './doc-mdp.js';
 import { openForEdit } from './edit-open.js';
+import { ENCRYPTED_APPEND } from './encrypted-append.js';
 import { appendOpened } from './incremental-append.js';
 import { saveOpened } from './output-edited.js';
 import { readXmpDeclarations } from './pdfa-cos.js';
@@ -33,7 +34,10 @@ import { defaultNamespaceNote } from './struct-annot.js';
 import { isTaggedDoc } from './tagged-cos.js';
 
 export async function tagFormFields(args: TagFormFieldsArgs): Promise<TagFormFieldsResult> {
-  const opened = await openForEdit(args.inputPath, args);
+  const opened = await openForEdit(args.inputPath, {
+    ...args,
+    encryptedAppend: ENCRYPTED_APPEND.tag_form_fields,
+  });
   const preserve = args.preserveSignatures === true;
 
   if (!(await isTaggedDoc(opened.editor))) {

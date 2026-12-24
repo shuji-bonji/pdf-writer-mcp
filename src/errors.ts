@@ -24,6 +24,7 @@ export type WriterErrorCode =
   // PDF コンテンツ
   | 'INVALID_PDF'
   | 'ENCRYPTED_PDF'
+  | 'ENCRYPTION_PERMISSION_DENIED'
   | 'UNSUPPORTED_PDF_FEATURE'
   | 'FILE_TOO_LARGE'
   // writer 固有ガード（フラグ・引数の追加で再試行可能）
@@ -59,7 +60,7 @@ export interface WriterServiceError {
    * 値は `code` ごとに 1 つ（`RETRYABLE`）。SPEC-WRITER-COMMON-ERRORS-002
    */
   retryable: boolean;
-  /** 書くことがあるときだけ置く（SPEC-WRITER-COMMON-ERRORS-005・006） */
+  /** 書くことがあるときだけ置く（SPEC-WRITER-COMMON-ERRORS-006・023） */
   detail?: ErrorDetail;
 }
 
@@ -127,11 +128,17 @@ export interface ErrorDetail {
   /** 全書き直しで組み直せなかった入力と、書くはずだった出力 */
   inputPath?: string;
   outputPath?: string;
-  /** `ENCRYPTED_PDF`: 空の利用者パスワードで鍵を導けたか（ISO 32000-2 §7.6.4.3.2） */
-  keyDerived?: boolean;
+  /** `ENCRYPTED_PDF`: 暗号化の事実と、増分で書けるか（SPEC-WRITER-COMMON-ERRORS-023） */
+  encryption?: EncryptionDetail;
+  /** `ENCRYPTION_PERMISSION_DENIED`: 暗号化辞書の `P`（ISO 32000-2 §7.6.4.2 Table 21） */
+  p?: number;
+  /** `ENCRYPTION_PERMISSION_DENIED`: そのツールが要る `P` のビット（Table 22 の番号・昇順） */
+  requiredBits?: number[];
+  /** `ENCRYPTION_PERMISSION_DENIED`: 要るビットのうち、`P` で 0 のもの（昇順） */
+  missingBits?: number[];
   /**
    * `SIGNED_PDF`・署名辞書を持つ `ENCRYPTED_PDF`: 入力の `/ByteRange` の配列を、このファイルの上での
-   * 配置で分けた数（SPEC-WRITER-COMMON-ERRORS-005・012・013・018）
+   * 配置で分けた数（SPEC-WRITER-COMMON-ERRORS-012・013・018・023）
    */
   byteRanges?: {
     readonly found: number;
@@ -154,6 +161,24 @@ export interface ErrorDetail {
    * `UNKNOWN_FIELD`・`UNKNOWN_OPTION`: フィールド・選択肢の全体の数（008）
    */
   count?: number;
+}
+
+/** `ENCRYPTED_PDF` の `detail.encryption`（SPEC-WRITER-COMMON-ERRORS-023） */
+export interface EncryptionDetail {
+  /** 空の利用者パスワードで鍵を導けたか（ISO 32000-2 §7.6.4.3.2） */
+  readonly keyDerived: boolean;
+  /** 暗号化辞書の `V`・`R`・`P`（鍵を導けたときだけ） */
+  readonly v?: number;
+  readonly r?: number;
+  readonly p?: number;
+  /** `preserveSignatures: true` の編集を、暗号化した増分更新として書ける文書か */
+  readonly appendable: boolean;
+  /** `appendable` が `false` の理由 */
+  readonly reason?:
+    | 'KEY_NOT_DERIVED'
+    | 'UNSUPPORTED_ENCRYPTION'
+    | 'PERMS_MISMATCH'
+    | 'BROKEN_CHAIN';
 }
 
 /**
@@ -179,6 +204,7 @@ export const RETRYABLE: Readonly<Record<WriterErrorCode, boolean>> = {
   DOC_NOT_FOUND: false,
   INVALID_PDF: false,
   ENCRYPTED_PDF: false,
+  ENCRYPTION_PERMISSION_DENIED: false,
   UNSUPPORTED_PDF_FEATURE: false,
   INTERNAL_ERROR: false,
 };

@@ -158,6 +158,22 @@ DocMDP の許可レベル検査（`assertDocMdpAllows`: 注釈 = P=3 のみ / �
 必ず増分の dirtyRefs に合成する。構造木を触る処理を追加したら dirtiedRefs の報告も足すこと
 （漏れると増分後の構造木が壊れる — `tagged-incremental.test.ts` が回帰ガード）。
 
+### 6'. 暗号化された文書は、増分更新でだけ書く（#95）
+
+暗号化された入力（trailer に `/Encrypt`）は、全体を書き直さない。`preserveSignatures: true` の
+8 ツール（`services/encrypted-append.ts` の `ENCRYPTED_APPEND`）だけが、足す文字列とストリームを
+文書の鍵で暗号化した増分を書く（normativepdf の `appendUpdate({ random })`）。
+
+- **`P` を守るのは writer の方針**である。§7.6.4.1 の shall の主語は PDF reader で、書く側の明文は無い。
+  ビットの対応のうち Table 22 に明文があるのは `add_bookmarks`（11）と `add_annotation`（6）だけで、
+  ほかはビット 4 に置いた**解釈**。条文の義務として書かないこと
+- **増分で書くツールを足すときは `openForEdit` に `encryptedAppend` を渡す**。渡さないツールは
+  暗号化文書を `ENCRYPTED_PDF` で断る（`ensure_pdfa` はわざと渡していない）
+- IV は乱数（`cryptoRandom`）。`SOURCE_DATE_EPOCH` から作らない
+- 受入テストは出力を normativepdf で開き直すだけなので、暗号化まわりを触ったら
+  **qpdf・pdfsig・`verify_signatures` で前後を比べる**（手順は archive の
+  `2026-12-24-encrypted-incremental-update/record.md`）
+
 ### 7. 増分更新の採番は trailer /Size から予約する（v0.9.0）
 
 pdf-lib は**オブジェクトストリームの容器と旧 xref ストリームを indirect object として

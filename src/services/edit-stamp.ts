@@ -25,6 +25,7 @@ import { parsePageSpec } from '../utils/page-spec.js';
 import { rgbFromHex } from './color.js';
 import { assertDocMdpAllows } from './doc-mdp.js';
 import { openForEdit } from './edit-open.js';
+import { ENCRYPTED_APPEND } from './encrypted-append.js';
 import { applyMissingGlyphPolicy, embedFontFor, openFont } from './font-manager.js';
 import { EMBEDDED_FONT_OBJECTS, fontHostFor, STANDARD_FONT_OBJECTS } from './font-pool.js';
 import { appendOpened } from './incremental-append.js';
@@ -65,7 +66,10 @@ async function pageBox(
 }
 
 export async function addWatermark(args: AddWatermarkArgs): Promise<WatermarkResult> {
-  const opened = await openForEdit(args.inputPath, args);
+  const opened = await openForEdit(args.inputPath, {
+    ...args,
+    encryptedAppend: ENCRYPTED_APPEND.add_watermark,
+  });
   const preserve = args.preserveSignatures === true;
   if (preserve) await assertDocMdpAllows(opened.editor, 'content');
 
@@ -115,7 +119,10 @@ export async function addWatermark(args: AddWatermarkArgs): Promise<WatermarkRes
 }
 
 export async function stampPageNumbers(args: StampPageNumbersArgs): Promise<StampResult> {
-  const opened = await openForEdit(args.inputPath, args);
+  const opened = await openForEdit(args.inputPath, {
+    ...args,
+    encryptedAppend: ENCRYPTED_APPEND.stamp_page_numbers,
+  });
   const preserve = args.preserveSignatures === true;
   if (preserve) await assertDocMdpAllows(opened.editor, 'content');
 

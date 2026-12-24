@@ -61,6 +61,15 @@ export async function saveOpened(
   opts: CommonEditOptions,
   extras: SaveOpenedExtras = {},
 ): Promise<EditResult> {
+  // SPEC-WRITER-INCREMENTAL-UPDATE-006: 暗号化された文書は増分更新でだけ書く。入口
+  // （`openForEdit`）が `preserveSignatures` の無い編集を断るので、ここには来ない。来たら
+  // 暗号文のストリームを平文として書き戻すことになるので、書かずに止める
+  if (opened.encrypted) {
+    throw new PdfWriterError(
+      `"${opened.absPath}" is encrypted; pdf-writer-mcp does not rewrite an encrypted file as a whole.`,
+      'INTERNAL_ERROR',
+    );
+  }
   if (opened.xref.kind === 'recovered') {
     throw new PdfWriterError(
       `"${opened.absPath}" was opened by recovering a broken /Prev chain (${opened.xref.stop}), ` +
