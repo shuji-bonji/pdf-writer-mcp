@@ -26,6 +26,7 @@ import {
 } from 'pdf-lib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PdfWriterError, toStructuredError } from '../src/errors.js';
+import { ensureTagged } from '../src/services/edit-ensure-tagged.js';
 import { tagFormFields } from '../src/services/edit-tag-form.js';
 import { handleCreateTextPdf, handleTagFormFields } from '../src/tools/handlers.js';
 import type { TagFormFieldsResult } from '../src/types/index.js';
@@ -197,6 +198,24 @@ describe('tag_form_fields', () => {
     expect(err).toBeInstanceOf(PdfWriterError);
     expect((err as PdfWriterError).code).toBe('INVALID_ARGUMENT');
     expect((err as PdfWriterError).message).toMatch(/not a tagged PDF/);
+    // ensure_tagged は公開済みのツール。「将来の機能」と書かない
+    expect((err as PdfWriterError).options.hint).toMatch(/call ensure_tagged first/);
+    expect((err as PdfWriterError).options.hint).not.toMatch(/future/);
+  });
+
+  it('hint のとおり ensure_tagged を先に呼ぶと、タグ無し文書のフォームをタグ付けできる', async () => {
+    const input = join(dir, 't3b.pdf');
+    const tagged = join(dir, 't3b-tagged.pdf');
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([400, 300]);
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const f = doc.getForm().createTextField('a');
+    f.addToPage(page, { x: 10, y: 10, width: 100, height: 20, font });
+    await writeFile(input, await doc.save());
+
+    await ensureTagged({ inputPath: input, outputPath: tagged, title: 'Form', lang: 'en' });
+    const result = (await tagFormFields({ inputPath: tagged })) as TagFormFieldsResult;
+    expect(result.taggedWidgets).toBe(1);
   });
 
   it('labels に存在しないフィールド名があると実在する名前を列挙して拒否する', async () => {

@@ -2,6 +2,35 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **`set_metadata` no longer drops a PDF/A or PDF/UA declaration that the input XMP writes as
+  attributes.** XMP may write a simple value either as an element
+  (`<pdfaid:part>3</pdfaid:part>`) or as an attribute of `rdf:Description` (`pdfaid:part="3"`),
+  and some processors rewrite the packet into the attribute form (pyHanko 0.38.2 does when it
+  signs).
+  - Symptom: after `set_metadata` on such a file, `pdfaid:part`, `pdfaid:conformance`,
+    `pdfaid:rev`, `pdfuaid:part` and `pdfuaid:rev` were gone from the output XMP, with or without
+    `preserveSignatures`. `output.declares` came back `{}`, while the warning said "XMP values you
+    did not pass were carried over as written". On a signed PDF/A-3b + PDF/UA-1 file, veraPDF
+    1.28.2 reported one more failed rule for each flavour (PDF/UA-1 `5-1`, PDF/A-3b `6.6.4-1`).
+  - Cause: the declarations are written again from what is read out of the existing packet, and
+    that reading looked for the element form only (`tdm:reservation` and `tdm:policy` were already
+    read in both forms).
+  - Why it was not caught: every fixture with a declaration was written by this server, which
+    uses the element form. It showed up when a file signed by another tool was edited.
+  - Now: `pdfaid:part` / `conformance` / `rev`, `pdfuaid:part` / `rev` and `xmp:CreateDate` are
+    read in both forms. The output writes them in the element form, as before.
+- **The `tag_form_fields` hint on an untagged PDF no longer calls `ensure_tagged` a future
+  feature.** It now says to call `ensure_tagged` first (available since 0.12.0).
+- **`ENCRYPTED_PDF`: the `retry_with_preserveSignatures` action no longer lists `ensure_pdfa`.**
+  On an encrypted input the reason listed the tools that take `preserveSignatures` on a signed
+  file, `ensure_pdfa` included, but `ensure_pdfa` refuses an encrypted file. The reason now lists
+  the eight tools that append an encrypted incremental update and mentions `/P`. The action on
+  `SIGNED_PDF` is unchanged.
+
 ## [0.43.0] - 2026-12-25
 
 Added `SPEC-WRITER-COMMON-ERRORS-022` to `025` and `SPEC-WRITER-INCREMENTAL-UPDATE-006` and `007`;

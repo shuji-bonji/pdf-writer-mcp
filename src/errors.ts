@@ -382,6 +382,19 @@ export const NEXT_ACTIONS = {
       '"preserveSignatures": true and call again.',
     example: { preserveSignatures: true },
   }),
+  /**
+   * 暗号化された入力に出す同じ手。対応ツールの一覧は、暗号化した増分を書くツールだけにする
+   * （`ensure_pdfa` は暗号化文書を断る。SPEC-WRITER-INCREMENTAL-UPDATE-006）。
+   */
+  preserveSignaturesEncrypted: (tools: readonly string[]): NextAction => ({
+    action: 'retry_with_preserveSignatures',
+    reason:
+      'The edit can be appended as an encrypted incremental update, which leaves the existing bytes ' +
+      `unchanged (ISO 32000-2 §12.8.1 NOTE 1). On an encrypted file this is supported by ${tools.join(' / ')} ` +
+      "(tagged documents included), as far as the document's permissions (/P) allow the edit. Add " +
+      '"preserveSignatures": true and call again.',
+    example: { preserveSignatures: true },
+  }),
   allowBreakingSignatures: (): NextAction => ({
     action: 'retry_with_allowBreakingSignatures',
     reason:

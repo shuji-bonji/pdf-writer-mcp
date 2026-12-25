@@ -48,7 +48,8 @@ export async function tagFormFields(args: TagFormFieldsArgs): Promise<TagFormFie
       {
         hint:
           'To produce a tagged PDF from scratch, use the create tools with "tagged": true. ' +
-          'Full tagging of an existing untagged PDF (ensure_tagged) is a future Tier C feature.',
+          'For an existing untagged PDF, call ensure_tagged first: it adds a minimal structure tree (one P per page; ' +
+          'headings, lists and tables are not inferred), and tag_form_fields can then tag the form.',
       },
     );
   }

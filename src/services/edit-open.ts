@@ -347,7 +347,7 @@ function encryptedError(
       hint:
         'Call the same tool again with preserveSignatures: true. On an encrypted file the flag means ' +
         '"append an incremental update", whether or not the file is signed. The existing bytes stay as they are.',
-      next_actions: [NEXT_ACTIONS.preserveSignatures()],
+      next_actions: [NEXT_ACTIONS.preserveSignaturesEncrypted(ENCRYPTED_APPEND_TOOLS)],
       detail,
     },
   );

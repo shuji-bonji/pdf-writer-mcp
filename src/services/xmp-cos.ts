@@ -180,24 +180,32 @@ export function xmpTitleOf(xmp: string | null | undefined): string | undefined {
   return xmlUnescape(/<dc:title>[\s\S]*?<rdf:li[^>]*>([^<]*)<\/rdf:li>/.exec(xmp)?.[1]);
 }
 
+/**
+ * 単純な値のプロパティを、要素の形（`<pdfaid:part>3</pdfaid:part>`）と属性の形
+ * （`pdfaid:part="3"`）の両方から読む。XMP は同じ値をどちらの形でも書け（ISO 16684-1 §7.9.2.2）、
+ * pyHanko のように、署名のときにパケットを属性の形へ書き直す処理系がある。
+ */
+function simpleValue(text: string, qname: string, value: string): string | undefined {
+  return (new RegExp(`<${qname}>\\s*(${value})\\s*</${qname}>`).exec(text) ??
+    new RegExp(`\\s${qname}\\s*=\\s*["'](${value})["']`).exec(text))?.[1];
+}
+
 /** 既存 XMP から引き継ぐ事実を取り出す。 */
 const facts = (text: string) => ({
-  pdfuaPart: /<pdfuaid:part>\s*(\d+)\s*<\/pdfuaid:part>/.exec(text)?.[1],
+  pdfuaPart: simpleValue(text, 'pdfuaid:part', '\\d+'),
   // PDF/UA-2 の宣言は part と rev の対（ISO 14289-2 §5）。part だけ運ぶと rev が消える
-  pdfuaRev: /<pdfuaid:rev>\s*(\d+)\s*<\/pdfuaid:rev>/.exec(text)?.[1],
+  pdfuaRev: simpleValue(text, 'pdfuaid:rev', '\\d+'),
   // dc:title の最初の項目（xmp-build が書く rdf:Alt の rdf:li）。実体参照は戻して持つ
   title: xmpTitleOf(text),
   lang: /<dc:language>[\s\S]*?<rdf:li>([^<]*)<\/rdf:li>/.exec(text)?.[1],
-  createDate: /<xmp:CreateDate>([^<]+)<\/xmp:CreateDate>/.exec(text)?.[1],
-  pdfaPart: /<pdfaid:part>\s*(\d+)\s*<\/pdfaid:part>/.exec(text)?.[1],
-  pdfaConformance: /<pdfaid:conformance>\s*([^<\s]+)\s*<\/pdfaid:conformance>/.exec(text)?.[1],
-  pdfaRev: /<pdfaid:rev>\s*(\d+)\s*<\/pdfaid:rev>/.exec(text)?.[1],
+  createDate: simpleValue(text, 'xmp:CreateDate', '[^<"\'\\s]+'),
+  pdfaPart: simpleValue(text, 'pdfaid:part', '\\d+'),
+  pdfaConformance: simpleValue(text, 'pdfaid:conformance', '[^<"\'\\s]+'),
+  pdfaRev: simpleValue(text, 'pdfaid:rev', '\\d+'),
   // #4: TDMRep は既存 XMP から引き継ぐ。読む側は Report の 2 綴り（…tdmrep/ と …tdmrep#）の
   // どちらで宣言されていても `tdm:` 要素・属性を拾う（prefix は慣用の tdm に限る）
-  tdmReservation: (/<tdm:reservation>\s*([01])\s*<\/tdm:reservation>/.exec(text) ??
-    /\stdm:reservation\s*=\s*["']([01])["']/.exec(text))?.[1],
-  tdmPolicy: (/<tdm:policy>\s*([^<\s]+)\s*<\/tdm:policy>/.exec(text) ??
-    /\stdm:policy\s*=\s*["']([^"']+)["']/.exec(text))?.[1],
+  tdmReservation: simpleValue(text, 'tdm:reservation', '[01]'),
+  tdmPolicy: simpleValue(text, 'tdm:policy', '[^<"\'\\s]+'),
 });
 
 /** `set_metadata` が書き換えを指示した文書メタデータ（Info の鍵に対応する名前） */

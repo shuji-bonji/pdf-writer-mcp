@@ -144,6 +144,9 @@ describe('SPEC-WRITER-COMMON-ERRORS-022 暗号化を署名より先に確かめ�
       expect(isError).toBe(true);
       expect(body.code).toBe('ENCRYPTED_PDF');
       expect(body.next_actions[0].action).toBe('retry_with_preserveSignatures');
+      // 暗号化文書を断る ensure_pdfa を、対応ツールとして挙げない
+      expect(body.next_actions[0].reason).not.toContain('ensure_pdfa');
+      expect(body.next_actions[0].reason).toContain('set_metadata');
       expect(existsSync(out('022-1.pdf'))).toBe(false);
     },
     T,

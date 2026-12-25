@@ -12,14 +12,14 @@ PDF family（[reader](https://github.com/shuji-bonji/pdf-reader-mcp) = 何があ
 - 上位仕様: `pdf-agent-stack/docs/specs/05-pdf-writer-mcp.md`（Tier A/B/C 体系）
 - 責務分担の提案: `mcps/pdf-family-role-architecture.md`
 
-## ツール一覧（19）
+## ツール一覧（20）
 
 | 系統 | ツール |
 |------|--------|
 | 生成（Tier 0） | `create_text_pdf` / `create_markdown_pdf` / `create_table_pdf`（`tagged: true` で PDF/UA-1、`pdfVersion: "2.0"` も付けると PDF/UA-2） |
 | 編集 Tier A | `set_metadata` / `merge_pdfs` / `split_pdf` / `extract_pages` / `delete_pages` / `reorder_pages` / `rotate_pages` / `add_bookmarks` / `add_annotation` |
 | 編集 Tier B | `attach_file` / `add_watermark` / `stamp_page_numbers` / `fill_form` / `flatten_form` / `tag_form_fields`（PDF/UA 修復・v0.8.0） |
-| Tier C | `ensure_tagged`（タグ付けの足場・修復・v0.12.0）+ 全編集ツールの `preserveSignatures` |
+| Tier C | `ensure_tagged`（タグ付けの足場・修復・v0.12.0）/ `ensure_pdfa`（PDF/A の宣言と文書レベルの要件・v0.15.0）+ 全編集ツールの `preserveSignatures` |
 
 ## アーキテクチャの要点（v0.7.0 = McpServer + Zod）
 
@@ -235,7 +235,7 @@ FONT_REQUIRED 落ちを見逃す（v0.10.0 開発時に実際に起きた）。
 
 | ファイル | 対象 |
 |----------|------|
-| `registry.test.ts` | **外部仕様のスナップショット**（19 ツールの名前・必須フィールド・annotations。InMemoryTransport 経由） |
+| `registry.test.ts` | **外部仕様のスナップショット**（20 ツールの名前・必須フィールド・annotations。InMemoryTransport 経由） |
 | `render.test.ts` | **描画実体**（グリフのアウトライン・CID/ToUnicode 一致） |
 | `extract.test.ts` | ToUnicode（抽出可能性） |
 | `validation.test.ts` | Zod スキーマ検査（パス検査・上限値含む） |
