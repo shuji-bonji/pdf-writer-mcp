@@ -15,6 +15,7 @@ import { openForEdit } from './edit-open.js';
 import { ENCRYPTED_APPEND } from './encrypted-append.js';
 import { appendOpened } from './incremental-append.js';
 import { saveOpened } from './output-edited.js';
+import { readXmpDeclarations } from './pdfa-cos.js';
 
 export async function attachFileToPdf(args: AttachFileArgs): Promise<AttachResult> {
   // SPEC-WRITER-INCREMENTAL-UPDATE-005: 範囲ごとに読む増分更新は大きさで断らない
@@ -42,6 +43,22 @@ export async function attachFileToPdf(args: AttachFileArgs): Promise<AttachResul
       'No "relationship" given, so the attachment is marked Unspecified. ' +
         'PDF/A-3 requires a meaningful AFRelationship — use "Data" for machine-readable ' +
         'counterparts of the document (e.g. an invoice CSV/XML) or "Source" for the data it came from.',
+    );
+  }
+
+  // SPEC-WRITER-PDFUA2-009: PDF/UA-2 を宣言した文書への添付に説明が無いと、出力は PDF/UA-2 の検査で
+  // 不適合になる（veraPDF 1.28.2 の規則 8.14.1-1 で実測。`description` を渡すと通る）。添付は書き、
+  // 断らず、`/Desc` を作らない。根拠は veraPDF の実測で、ISO 14289-2 の条文は確かめていないので、
+  // 警告の文に条項番号を書かない
+  if (
+    (args.description === undefined || args.description === '') &&
+    (await readXmpDeclarations(opened.editor)).pdfuaPart === 2
+  ) {
+    warnings.push(
+      'This document declares PDF/UA-2 and no "description" was given, so the file specification ' +
+        'of the attachment has no /Desc. A PDF/UA-2 check then fails (veraPDF rule 8.14.1-1). ' +
+        'Call attach_file again on the input with "description" (a short text saying what the ' +
+        'attached file is).',
     );
   }
 

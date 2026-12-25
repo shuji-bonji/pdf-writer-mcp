@@ -14,7 +14,7 @@
  * 値を入れたフィールドの外観を描き直すので、**文書作成者が用意した印の絵を上書きしていた**。
  */
 
-import { type CosObject, type CosRef, type PdfDocumentEditor } from 'normativepdf';
+import type { CosObject, CosRef, PdfDocumentEditor } from 'normativepdf';
 import { LIMITS } from '../constants.js';
 import { PdfWriterError } from '../errors.js';
 import {

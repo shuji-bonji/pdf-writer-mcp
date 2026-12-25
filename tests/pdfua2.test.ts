@@ -27,6 +27,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   handleAddAnnotation,
   handleAddBookmarks,
+  handleAttachFile,
   handleCreateMarkdownPdf,
   handleCreateTextPdf,
   handleEnsurePdfa,
@@ -499,6 +500,60 @@ describe('SPEC-WRITER-PDFUA2-007 PDF/UA-2 の文書に足す注釈の Contents �
     await handleAddAnnotation({ ...SQUARE, inputPath: input, alt: 'Box', outputPath });
     const { doc } = await load(outputPath);
     expect(textOf(annotsOf(doc, 'Square')[0]?.get(PDFName.of('Contents')))).toBe('');
+  });
+});
+
+describe('SPEC-WRITER-PDFUA2-009 PDF/UA-2 の文書への添付に description が無いときは警告する', () => {
+  const attachment = () => {
+    const path = join(dir, 'data.csv');
+    writeFileSync(path, 'a,b\n1,2\n');
+    return path;
+  };
+  const about8141 = (warnings: string[] | undefined) =>
+    (warnings ?? []).filter((w) => w.includes('8.14.1-1'));
+
+  it('SPEC-WRITER-PDFUA2-009 PDF/UA-2 の文書に description なしで添付する', async () => {
+    const input = await createUa2Text('attach-nodesc-in.pdf');
+    const outputPath = join(dir, 'attach-nodesc-out.pdf');
+    const result = await handleAttachFile({
+      inputPath: input,
+      attachmentPath: attachment(),
+      relationship: 'Data',
+      outputPath,
+    });
+    // 添付は書く。断らず、/Desc を作らない
+    expect(result.attachments).toEqual(['data.csv']);
+    expect(readFileSync(outputPath).toString('latin1')).not.toContain('/Desc');
+    const warned = about8141(result.warnings);
+    expect(warned).toHaveLength(1);
+    expect(warned[0]).toContain('"description"');
+    expect(warned[0]).toContain('PDF/UA-2');
+  });
+
+  it('SPEC-WRITER-PDFUA2-009 PDF/UA-2 の文書に description つきで添付する', async () => {
+    const input = await createUa2Text('attach-desc-in.pdf');
+    const outputPath = join(dir, 'attach-desc-out.pdf');
+    const result = await handleAttachFile({
+      inputPath: input,
+      attachmentPath: attachment(),
+      description: 'Source data',
+      relationship: 'Data',
+      outputPath,
+    });
+    expect(about8141(result.warnings)).toHaveLength(0);
+    expect(readFileSync(outputPath).toString('latin1')).toContain('/Desc');
+  });
+
+  it('SPEC-WRITER-PDFUA2-009 PDF/UA-1 の文書に description なしで添付する', async () => {
+    const input = join(dir, 'attach-ua1-in.pdf');
+    await handleCreateTextPdf({ ...BASE, text: 'body text', tagged: true, outputPath: input });
+    const result = await handleAttachFile({
+      inputPath: input,
+      attachmentPath: attachment(),
+      relationship: 'Data',
+      outputPath: join(dir, 'attach-ua1-out.pdf'),
+    });
+    expect(about8141(result.warnings)).toHaveLength(0);
   });
 });
 

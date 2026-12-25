@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **`attach_file` warns when a PDF/UA-2 document gets an attachment without `description`**
+  (`SPEC-WRITER-PDFUA2-009`). On a document whose XMP declares `pdfuaid:part` 2, an attachment
+  written without `description` has no `/Desc` in its file specification, and veraPDF 1.28.2 then
+  fails the output on rule `8.14.1-1` (measured on a `create_text_pdf` PDF/UA-2 document with an
+  embedded font: that rule is the only failure without `description`, and none remains with it).
+  Until now the response said nothing. The file is written as before; the call is not refused and
+  no `/Desc` is made up. `warnings` names `/Desc`, the veraPDF rule and the retry with
+  `description`. Documents that do not declare PDF/UA-2 get no such warning.
+  What is not claimed: the clause of ISO 14289-2 behind the veraPDF rule has not been read, so the
+  warning names the veraPDF rule only.
+
 ## [0.43.1] - 2026-12-25
 
 ### Fixed

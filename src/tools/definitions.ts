@@ -299,7 +299,9 @@ export const tools: ToolDefinition[] = [
     description:
       'Embed (attach) a file into a PDF. Registers it under /Names /EmbeddedFiles and the catalog /AF, ' +
       'with an AFRelationship. For workflows that bundle "a human-readable invoice PDF + machine-readable ' +
-      'data (CSV/XML)" into one file; PDF/A-3 (ISO 19005-3) and PDF/A-4f permit such attachments.',
+      'data (CSV/XML)" into one file; PDF/A-3 (ISO 19005-3) and PDF/A-4f permit such attachments. ' +
+      'On a document that declares PDF/UA-2, pass "description": without it the attachment has no /Desc, ' +
+      'a PDF/UA-2 check fails (veraPDF rule 8.14.1-1), and the response carries a warning.',
     inputSchema: toPublicSchema(AttachFileSchema),
     annotations: base,
   },
