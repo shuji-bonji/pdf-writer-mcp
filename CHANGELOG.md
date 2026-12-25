@@ -23,6 +23,14 @@ All notable changes to this project will be documented in this file.
     uses the element form. It showed up when a file signed by another tool was edited.
   - Now: `pdfaid:part` / `conformance` / `rev`, `pdfuaid:part` / `rev` and `xmp:CreateDate` are
     read in both forms. The output writes them in the element form, as before.
+  - The same inputs describe the `pdfuaid` extension schema with the namespace in an
+    `rdf:resource` attribute (`<pdfaSchema:namespaceURI rdf:resource="…"/>`). That description was
+    not recognised as the one this server writes itself, so once the declaration was kept, the
+    output would have carried `pdfaExtension:schemas` twice, which veraPDF rejects as a whole
+    packet. The namespace of a schema description is now read from the element text, from
+    `rdf:resource`, or from an attribute, and the `pdfuaid` description is written once.
+    Checked on the signed file above: veraPDF reports the same rules before and after
+    `set_metadata` (PDF/UA-1 103/106, PDF/A-3b 145/146), and the signature stays valid.
 - **The `tag_form_fields` hint on an untagged PDF no longer calls `ensure_tagged` a future
   feature.** It now says to call `ensure_tagged` first (available since 0.12.0).
 - **`ENCRYPTED_PDF`: the `retry_with_preserveSignatures` action no longer lists `ensure_pdfa`.**

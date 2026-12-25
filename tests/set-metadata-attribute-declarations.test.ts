@@ -29,11 +29,19 @@ afterAll(async () => {
 });
 
 /** pyHanko 0.38.2 が署名のときに書き直した形（宣言と日付が 1 つの rdf:Description の属性） */
-function attributeFormXmp(declarations: string): string {
+function attributeFormXmp(declarations: string, extra = ''): string {
   return `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="pyHanko 0.38.2"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
-<rdf:Description xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/" rdf:about="" ${declarations} xmp:CreateDate="2026-12-24T21:59:28Z" pdf:Producer="pyHanko 0.38.2"><dc:title xmlns:dc="http://purl.org/dc/elements/1.1/"><rdf:Alt><rdf:li xml:lang="x-default">Before</rdf:li></rdf:Alt></dc:title></rdf:Description>
+<rdf:Description xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/" rdf:about="" ${declarations} xmp:CreateDate="2026-12-24T21:59:28Z" pdf:Producer="pyHanko 0.38.2"><dc:title xmlns:dc="http://purl.org/dc/elements/1.1/"><rdf:Alt><rdf:li xml:lang="x-default">Before</rdf:li></rdf:Alt></dc:title>${extra}</rdf:Description>
 </rdf:RDF></x:xmpmeta><?xpacket end="w"?>`;
 }
+
+/** pyHanko が書き直した pdfuaid の拡張スキーマの記述。名前空間は `rdf:resource` 属性にある */
+const RESOURCE_FORM_SCHEMA =
+  '<pdfaExtension:schemas xmlns:pdfaExtension="http://www.aiim.org/pdfa/ns/extension/"><rdf:Bag><rdf:li>' +
+  '<rdf:Description xmlns:pdfaSchema="http://www.aiim.org/pdfa/ns/schema#" pdfaSchema:schema="PDF/UA Universal Accessibility Schema" pdfaSchema:prefix="pdfuaid">' +
+  '<pdfaSchema:namespaceURI rdf:resource="http://www.aiim.org/pdfua/ns/id/"/>' +
+  '<pdfaSchema:property><rdf:Seq><rdf:li><rdf:Description xmlns:pdfaProperty="http://www.aiim.org/pdfa/ns/property#" pdfaProperty:name="part" pdfaProperty:valueType="Integer" pdfaProperty:category="internal" pdfaProperty:description="Indicates, which part of ISO 14289 standard is followed"/></rdf:li></rdf:Seq></pdfaSchema:property>' +
+  '</rdf:Description></rdf:li></rdf:Bag></pdfaExtension:schemas>';
 
 async function pdfWithXmp(name: string, xmp: string): Promise<string> {
   const doc = await PDFDocument.create({ updateMetadata: false });
@@ -86,5 +94,29 @@ describe('set_metadata keeps declarations written as attributes', () => {
     const tail = bytes.toString('latin1').slice((await readFile(input)).length);
     expect(tail).toContain('<pdfaid:rev>2020</pdfaid:rev>');
     expect(tail).toContain('<pdfuaid:rev>2024</pdfuaid:rev>');
+  });
+
+  // XMP は 1 つの対象に同じプロパティを 2 回書けない。pdfuaid の拡張スキーマは writer が自分で書くので、
+  // 元の記述まで運ぶと `pdfaExtension:schemas` が 2 つになり、veraPDF はパケット全体を読めなくなる
+  // （PDF/A-3b の 6.6.2.1-4・6.6.2.1-5・6.6.4-1、PDF/UA-1 の 5-1・7.1-9 が一度に出た）
+  it('the pdfuaid extension schema is written once when the input names its namespace in rdf:resource', async () => {
+    const input = await pdfWithXmp(
+      'attr-schema.pdf',
+      attributeFormXmp(
+        'pdfaid:part="3" pdfaid:conformance="B" pdfuaid:part="1"',
+        RESOURCE_FORM_SCHEMA,
+      ),
+    );
+    const output = join(dir, 'attr-schema.out.pdf');
+    await handleSetMetadata({
+      inputPath: input,
+      title: 'After',
+      preserveSignatures: true,
+      outputPath: output,
+    });
+    const bytes = await readFile(output);
+    const tail = bytes.toString('latin1').slice((await readFile(input)).length);
+    expect(tail.split('<pdfaExtension:schemas>').length - 1).toBe(1);
+    expect(tail).not.toContain('rdf:resource="http://www.aiim.org/pdfua/ns/id/"');
   });
 });

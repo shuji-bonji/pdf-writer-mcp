@@ -104,6 +104,31 @@ function find(nodes: XmlNode[], uri: string, local: string): XmlNode[] {
   return out;
 }
 
+/**
+ * 拡張スキーマの記述 1 つ（`rdf:li`）が記述する名前空間。`pdfaSchema:namespaceURI` の書き方は 3 つある:
+ * 要素の中身（writer の出力）、要素の `rdf:resource` 属性（pyHanko が署名のときに書き直す形）、
+ * `rdf:li` か入れ子の `rdf:Description` の属性。読めなければ空文字列。
+ */
+function schemaNamespaceOf(xmp: string, li: XmlNode): string {
+  const node = find(li.children, SCHEMA_NS, 'namespaceURI')[0];
+  if (node !== undefined) {
+    const text = xmp.slice(node.openEnd, node.closeStart).trim();
+    if (text !== '') return text;
+    const resource = node.attrs.find(([qname]) => {
+      const [prefix, local] = splitQName(qname);
+      return local === 'resource' && node.scope.get(prefix) === RDF_NS;
+    });
+    if (resource !== undefined) return resource[1].trim();
+  }
+  for (const holder of [li, ...li.children.filter((c) => c.uri === RDF_NS)]) {
+    for (const [qname, value] of holder.attrs) {
+      const [prefix, local] = splitQName(qname);
+      if (local === 'namespaceURI' && holder.scope.get(prefix) === SCHEMA_NS) return value.trim();
+    }
+  }
+  return '';
+}
+
 /** 運ぶプロパティ 1 つ */
 export interface XmpProperty {
   uri: string;
@@ -184,12 +209,7 @@ export function readXmpProperties(xmp: string): XmpProperty[] | null {
           prop.schemaItems = (bag?.children ?? [])
             .filter((c) => c.uri === RDF_NS && c.local === 'li')
             .map((li) => {
-              const nsNode = find(li.children, SCHEMA_NS, 'namespaceURI')[0];
-              return {
-                namespaceURI:
-                  nsNode === undefined ? '' : xmp.slice(nsNode.openEnd, nsNode.closeStart).trim(),
-                xml: xmp.slice(li.start, li.end),
-              };
+              return { namespaceURI: schemaNamespaceOf(xmp, li), xml: xmp.slice(li.start, li.end) };
             });
         }
         props.push(prop);
