@@ -31,11 +31,20 @@ import { PdfWriterError } from '../errors.js';
 import type { Rgb } from './color.js';
 import { dict, name, num, real } from './cos.js';
 import type { WriterFont } from './font-embed.js';
-import { resourcesWith } from './page-resources.js';
+import { freshResourceName, resourcesWith } from './page-resources.js';
 
-/** ページ資源に載せるときの名前。既存の名前とぶつからないものを選ぶ */
-const FONT_KEY = 'PWMF0';
-const GS_KEY = 'PWMGS0';
+/**
+ * ページ資源に載せる名前の頭。後ろの番号は、そのページの `/Resources`（継承を含む）で
+ * 空いている最初の数を `freshResourceName` が選ぶ。
+ *
+ * 🔴 **名前を固定にしない。** 以前は `PWMF0`・`PWMGS0` の固定だったので、ページ番号を押した
+ * 文書に透かしを足すと、後の呼び出しが同じ名前へ自分のサブセットフォントを登録し、前の
+ * 内容ストリームの `/PWMF0 9 Tf` が別のフォントを指した（「1 / 1」が「FADAF」と描かれた。#100）。
+ * 資源名は内容ストリームから名前で引かれる（§7.8.3）ので、既存の名前の値を変えると、
+ * 触っていないストリームの描画が変わる。
+ */
+const FONT_KEY_PREFIX = 'PWMF';
+const GS_KEY_PREFIX = 'PWMGS';
 
 /**
  * 書き出す桁数。
@@ -100,12 +109,14 @@ export async function drawTextOnPage(
 
   const content = new ContentStreamBuilder();
   const opacity = text.opacity ?? 1;
+  const fontKey = await freshResourceName(editor, page, 'Font', FONT_KEY_PREFIX);
+  const gsKey = await freshResourceName(editor, page, 'ExtGState', GS_KEY_PREFIX);
 
   // §14.8.2.2: 本文でない描画は Artifact。`BMC` は属性リストを持たない形（Table 352）
   if (options.artifact) content.op('BMC', name('Artifact'));
 
   content.op('q');
-  if (opacity < 1) content.op('gs', name(GS_KEY));
+  if (opacity < 1) content.op('gs', name(gsKey));
   content.op('BT');
   content.op(
     'rg',
@@ -113,7 +124,7 @@ export async function drawTextOnPage(
     num(round(text.color.g, COLOR_DIGITS)),
     num(round(text.color.b, COLOR_DIGITS)),
   );
-  content.op('Tf', name(FONT_KEY), num(round(text.size, COORD_DIGITS)));
+  content.op('Tf', name(fontKey), num(round(text.size, COORD_DIGITS)));
   // §9.4.2 Tm: 回転は行列で表す。角度 0 なら単位行列
   const radians = ((text.angle ?? 0) * Math.PI) / 180;
   const cos = round(Math.cos(radians), MATRIX_DIGITS);
@@ -143,12 +154,12 @@ export async function drawTextOnPage(
   entries.set(
     'Resources',
     await resourcesWith(editor, page, {
-      Font: { [FONT_KEY]: font.ref },
+      Font: { [fontKey]: font.ref },
       // Table 57: `/ca` は塗り、`/CA` は線の alpha。不透明なら状態を作らない
       ExtGState:
         opacity < 1
           ? {
-              [GS_KEY]: dict([
+              [gsKey]: dict([
                 ['Type', name('ExtGState')],
                 ['ca', real(opacity)],
                 ['CA', real(opacity)],
