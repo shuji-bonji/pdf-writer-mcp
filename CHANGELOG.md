@@ -2,6 +2,30 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **A page number stamped by `stamp_page_numbers` is no longer drawn as other characters after
+  `add_watermark` is applied to the same page (#100).**
+  - Symptom: `stamp_page_numbers` with `{n} / {total}` followed by `add_watermark` with `DRAFT`
+    (both with an embedded font) showed `FADAF` where `1 / 1` had been, in the rendered page and in
+    extracted text. No error and no warning; veraPDF still reported the file as compliant. The same
+    happened in the other order (the watermark was drawn with the page number's glyphs), when the
+    same tool was applied twice, and with `preserveSignatures: true`. A second watermark also
+    changed the opacity of the first.
+  - Cause: both tools registered their font in the page's `/Resources /Font` under the fixed name
+    `PWMF0` (and their graphics state under `PWMGS0`). Each call embeds its own subset font, so the
+    later call replaced the value of the name that the earlier content stream still refers to, and
+    the earlier glyph numbers were looked up in the later subset.
+  - Fix: the name is now the first free one in the page's resources, inherited ones included
+    (`PWMF0`, `PWMF1`, …; `PWMGS0`, `PWMGS1`, …). A name that is already there keeps its value.
+  - Why it was not caught: every test applied one of the two tools once. With the standard font
+    both calls point at Helvetica, so the replaced name draws the same glyphs.
+  - Not repaired: a file already written by 0.43.2 or earlier with the two tools applied in
+    sequence. The earlier font is no longer referenced from the page, so apply the tools again to
+    the original file.
+
 ## [0.43.2] - 2026-12-25
 
 ### Added
