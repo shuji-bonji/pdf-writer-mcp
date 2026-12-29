@@ -132,6 +132,24 @@ describe('assertDocMdpAllows — 断る／通す', () => {
     });
   });
 
+  // #103: attach_file を「metadata and outline changes」、ensure_pdfa を「structure (tagging) changes」と
+  // 呼んでいた。断る理由の文は、呼ばれた操作を名指しする
+  it('断る理由の文は、操作の種類ごとに違う', async () => {
+    const editor = await open('p3');
+    await expect(assertDocMdpAllows(editor, 'attachment')).rejects.toThrow(
+      /adding an attachment is not among the permitted change types/,
+    );
+    await expect(assertDocMdpAllows(editor, 'pdfa')).rejects.toThrow(
+      /adding the PDF\/A declaration and the output intent is not among/,
+    );
+    await expect(assertDocMdpAllows(editor, 'metadata-or-outline')).rejects.toThrow(
+      /metadata and outline changes/,
+    );
+    await expect(assertDocMdpAllows(editor, 'structure')).rejects.toThrow(
+      /structure \(tagging\) changes/,
+    );
+  });
+
   it('P=1 は「最終版」なので何も通さない', async () => {
     const editor = await open('p1');
     await expect(assertDocMdpAllows(editor, 'annotation')).rejects.toThrow(

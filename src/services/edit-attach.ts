@@ -26,7 +26,7 @@ export async function attachFileToPdf(args: AttachFileArgs): Promise<AttachResul
   });
   const preserve = args.preserveSignatures === true;
   if (preserve) {
-    await assertDocMdpAllows(opened.editor, 'metadata-or-outline');
+    await assertDocMdpAllows(opened.editor, 'attachment');
   }
 
   const attached = await attachFile(opened.editor, {

@@ -63,6 +63,21 @@ describe('tool registry (external spec)', () => {
     }
   });
 
+  // #103: v0.30.0 から添付を引き継いでいるのに、説明文は「attachments … is not carried over」と書いていた
+  it('page-copy tools do not say that attachments are lost', () => {
+    for (const name of [
+      'merge_pdfs',
+      'split_pdf',
+      'extract_pages',
+      'delete_pages',
+      'reorder_pages',
+    ]) {
+      const description = listed.find((t) => t.name === name)?.description ?? '';
+      expect(description, name).toMatch(/Attachments, .* are carried over/);
+      expect(description, name).not.toMatch(/attachments[^.]*is not carried over/i);
+    }
+  });
+
   it('destructiveHint is true only for delete_pages / flatten_form', () => {
     const destructive = listed
       .filter((t) => t.annotations?.destructiveHint === true)

@@ -354,7 +354,19 @@ describe('タグ付き PDF', () => {
         fontPath: FONT_PATH,
         outputPath: join(dir, 't2b-out.pdf'),
       }),
-    ).rejects.toMatchObject({ code: 'TAGGED_PDF' });
+    ).rejects.toMatchObject({
+      code: 'TAGGED_PDF',
+      message: expect.stringContaining('Omit flatten to keep the form interactive.'),
+    });
+
+    // #103: `flatten` は fill_form の引数で、flatten_form には無い。flatten_form の文に書かない
+    const refusal = await flattenForm({
+      inputPath: input,
+      fontPath: FONT_PATH,
+      outputPath: join(dir, 't2c-out.pdf'),
+    }).catch((e: unknown) => e as Error);
+    expect(refusal.message).not.toContain('Omit flatten');
+    expect(refusal.message).toContain('do not call flatten_form');
   });
 
   it.runIf(FONT_PATH)('allowBreakingTags なら警告つきで強行する', async () => {

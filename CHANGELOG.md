@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **Four refusal and description texts that did not match what the server does (#103, items 1–4).**
+  The behaviour is unchanged; only the wording was wrong.
+  - `flatten_form` on a tagged PDF ended its `TAGGED_PDF` error with "Omit flatten to keep the form
+    interactive." `flatten` is an argument of `fill_form`; `flatten_form` has none. The sentence now
+    depends on the tool that was called.
+  - The description of the five page-copy tools (`merge_pdfs` / `split_pdf` / `extract_pages` /
+    `delete_pages` / `reorder_pages`) said attachments are not carried over. They have been carried
+    over since v0.30.0, as `warnings` and the README say. The description now names what is carried
+    (attachments, `/Lang`, `/ViewerPreferences`, `/OutputIntents`) and what is not.
+  - On a document with a certification signature (DocMDP), `attach_file` was refused as "metadata and
+    outline changes" and `ensure_pdfa` as "structure (tagging) changes". The refusal now names the
+    operation: adding an attachment, and adding the PDF/A declaration and the output intent.
+  - An encrypted file whose key cannot be derived from the empty user password cited
+    "ISO 32000-2 §7.6.4.3.2" whatever the revision. §7.6.4.3.2 is the algorithm for revision 4 and
+    earlier; revision 6 uses §7.6.4.3.3. The revision is not known at that point, so the text now
+    cites §7.6.4.3.
+  - Why it was not caught: the tests checked `code` and `next_actions`, not these sentences. Found in
+    a trial of the published 0.43.2.
+
 ## [0.44.1] - 2026-12-29
 
 ### Fixed

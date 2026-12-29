@@ -73,9 +73,9 @@ const base: ToolAnnotations = {
  * rotate_pages は in-place なので該当しない。
  */
 const PAGE_COPY_NOTE =
-  'Pages are copied into a new document, so document-level information (tagged structure, ' +
-  'XMP, attachments, AcroForm, bookmarks, etc.) is not carried over. Anything lost is reported ' +
-  'in warnings, together with how to restore it.';
+  'Pages are copied into a new document. Attachments, /Lang, /ViewerPreferences and /OutputIntents ' +
+  'are carried over; the tagged structure, AcroForm, bookmarks and page labels are not. Anything lost ' +
+  'is reported in warnings, together with how to restore it.';
 
 export const tools: ToolDefinition[] = [
   {

@@ -165,7 +165,7 @@ export interface ErrorDetail {
 
 /** `ENCRYPTED_PDF` の `detail.encryption`（SPEC-WRITER-COMMON-ERRORS-023） */
 export interface EncryptionDetail {
-  /** 空の利用者パスワードで鍵を導けたか（ISO 32000-2 §7.6.4.3.2） */
+  /** 空の利用者パスワードで鍵を導けたか（ISO 32000-2 §7.6.4.3。節は暗号の改訂で分かれる） */
   readonly keyDerived: boolean;
   /** 暗号化辞書の `V`・`R`・`P`（鍵を導けたときだけ） */
   readonly v?: number;

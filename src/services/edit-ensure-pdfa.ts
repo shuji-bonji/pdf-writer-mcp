@@ -124,7 +124,7 @@ export async function ensurePdfa(args: EnsurePdfaArgs): Promise<EnsurePdfaResult
 
   if (preserve) {
     // catalog（/OutputIntents）と trailer を触るので、構造変更と同じ扱いにする
-    await assertDocMdpAllows(opened.editor, 'structure');
+    await assertDocMdpAllows(opened.editor, 'pdfa');
   }
 
   // SPEC-WRITER-ENSURE-PDFA-002（#11・F-31）: 0.23.x の wasDeclared（真偽値）は、

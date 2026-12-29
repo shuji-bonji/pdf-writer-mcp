@@ -142,6 +142,8 @@ async function assertFlattenAllowed(
   opened: OpenedForEdit,
   allowBreakingTags: boolean | undefined,
   warnings: string[],
+  /** 呼んだツール。`flatten` は `fill_form` の引数で、`flatten_form` には無い（#103） */
+  tool: 'fill_form' | 'flatten_form',
 ): Promise<void> {
   if (!(await isTaggedDoc(opened.editor))) return;
   if (!allowBreakingTags) {
@@ -149,7 +151,9 @@ async function assertFlattenAllowed(
       'Flattening would break the structure tree of this tagged PDF: it removes the Widget ' +
         'annotations that the Form structure elements point to, and bakes their appearance into ' +
         'the page as untagged content (violating PDF/UA-1 7.1 and 7.18.4). ' +
-        'Omit flatten to keep the form interactive.',
+        (tool === 'fill_form'
+          ? 'Omit flatten to keep the form interactive.'
+          : 'To keep the form interactive, do not call flatten_form on this document.'),
       'TAGGED_PDF',
       { next_actions: [NEXT_ACTIONS.allowBreakingTags()] },
     );
@@ -183,7 +187,7 @@ export async function fillForm(args: FillFormArgs): Promise<FormResult> {
 
   let flattened = false;
   if (args.flatten) {
-    await assertFlattenAllowed(opened, args.allowBreakingTags, warnings);
+    await assertFlattenAllowed(opened, args.allowBreakingTags, warnings, 'fill_form');
     const outcome = await bakeForm(opened.editor, form);
     flattened = true;
     warnings.push(...missingAppearanceWarnings(outcome.withoutAppearance));
@@ -216,7 +220,7 @@ export async function flattenFormTool(args: FlattenFormArgs): Promise<FormResult
   const warnings: string[] = [];
   // 焼き込む前に外観を今の値へ揃える（入力の外観が値と食い違っていることがある）
   warnings.push(...(await refreshAppearances(opened, form, form.fields, args.fontPath)));
-  await assertFlattenAllowed(opened, args.allowBreakingTags, warnings);
+  await assertFlattenAllowed(opened, args.allowBreakingTags, warnings, 'flatten_form');
 
   const fieldCount = form.fields.length;
   const outcome = await bakeForm(opened.editor, form);

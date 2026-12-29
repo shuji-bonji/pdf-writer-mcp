@@ -288,7 +288,7 @@ function encryptedError(
   if (!encryption.keyDerived) {
     return new PdfWriterError(
       `"${absPath}" is encrypted and the key cannot be derived from the empty user password ` +
-        `(ISO 32000-2 §7.6.4.3.2)${context.cause ? `: ${context.cause}` : ''}`,
+        `(ISO 32000-2 §7.6.4.3)${context.cause ? `: ${context.cause}` : ''}`,
       'ENCRYPTED_PDF',
       {
         hint: signed

@@ -24,7 +24,13 @@ import { dictGet, type PdfDocumentEditor } from 'normativepdf';
 import { NEXT_ACTIONS, PdfWriterError } from '../errors.js';
 
 /** 増分更新で加えようとしている変更の種類 */
-export type DocMdpChange = 'annotation' | 'metadata-or-outline' | 'structure' | 'content';
+export type DocMdpChange =
+  | 'annotation'
+  | 'metadata-or-outline'
+  | 'attachment'
+  | 'structure'
+  | 'pdfa'
+  | 'content';
 
 /**
  * 認証署名（DocMDP）の許可レベル `P` を探す。
@@ -121,7 +127,11 @@ export async function assertDocMdpAllows(
         ? 'structure (tagging) changes are not among the permitted change types at any level.'
         : change === 'content'
           ? 'drawing onto page content is not among the permitted change types at any level.'
-          : 'metadata and outline changes are not among the permitted change types at any level.';
+          : change === 'attachment'
+            ? 'adding an attachment is not among the permitted change types at any level.'
+            : change === 'pdfa'
+              ? 'adding the PDF/A declaration and the output intent is not among the permitted change types at any level.'
+              : 'metadata and outline changes are not among the permitted change types at any level.';
 
   throw new PdfWriterError(
     `This PDF carries a certification signature (DocMDP) with permission level P=${p} — ${label}` +
