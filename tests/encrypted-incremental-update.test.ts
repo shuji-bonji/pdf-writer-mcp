@@ -132,6 +132,30 @@ afterEach(() => {
 
 const T = 60_000;
 
+/** 署名の検査まで届かせるための、ツールごとの必須の引数（026 の 2 つ目の Scenario） */
+const REQUIRED_ARGS: Record<string, Record<string, unknown>> = {
+  set_metadata: { title: 'x' },
+  split_pdf: { ranges: ['1'], outputFolder: '026-split' },
+  extract_pages: { pages: '1' },
+  delete_pages: { pages: '1' },
+  reorder_pages: { order: [1] },
+  rotate_pages: { rotation: 90 },
+  add_bookmarks: { bookmarks: [{ title: 'a', page: 1 }] },
+  add_annotation: {
+    type: 'highlight',
+    page: 1,
+    rect: { x1: 10, y1: 10, x2: 50, y2: 50 },
+  },
+  attach_file: {},
+  add_watermark: { text: 'x' },
+  stamp_page_numbers: {},
+  fill_form: { fields: { a: 'b' } },
+  flatten_form: {},
+  tag_form_fields: {},
+  ensure_tagged: {},
+  ensure_pdfa: {},
+};
+
 describe('SPEC-WRITER-COMMON-ERRORS-022 暗号化を署名より先に確かめ、増分で書けない編集は ENCRYPTED_PDF で断る', () => {
   it(
     'SPEC-WRITER-COMMON-ERRORS-022 増分で書ける暗号化文書に preserveSignatures が無ければ、呼び直しを案内する',
@@ -489,4 +513,103 @@ describe('SPEC-WRITER-INCREMENTAL-UPDATE-007 暗号化した増分の IV は実�
     }
     expect(readFileSync(out('007-2a.pdf')).equals(readFileSync(out('007-2b.pdf')))).toBe(true);
   });
+});
+
+describe('SPEC-WRITER-COMMON-ERRORS-026 preserveSignatures を引数に持たないツールは、その呼び直しを案内しない', () => {
+  it(
+    'SPEC-WRITER-COMMON-ERRORS-026 rotate_pages の SIGNED_PDF に preserveSignatures の呼び直しが無い',
+    async () => {
+      const { body } = await call('rotate_pages', {
+        inputPath: files.plainSigned,
+        outputPath: out('026-1.pdf'),
+        rotation: 90,
+      });
+      expect(body.code).toBe('SIGNED_PDF');
+      expect(actionsOf(body)).toEqual(['retry_with_allowBreakingSignatures']);
+      expect(body.hint).toContain('set_metadata');
+      expect(body.hint).toContain('preserveSignatures');
+    },
+    T,
+  );
+
+  it(
+    'SPEC-WRITER-COMMON-ERRORS-026 案内に書く引数は、そのツールの inputSchema にある',
+    async () => {
+      const { tools } = await client.listTools();
+      const editing = tools.filter((t) => {
+        const props = (t.inputSchema.properties ?? {}) as Record<string, unknown>;
+        return 'inputPath' in props && 'allowBreakingSignatures' in props;
+      });
+      expect(editing.map((t) => t.name).sort()).toEqual(Object.keys(REQUIRED_ARGS).sort());
+      const withFlag: string[] = [];
+      for (const tool of editing) {
+        const props = (tool.inputSchema.properties ?? {}) as Record<string, unknown>;
+        // 必須の引数が足りない呼び出しは INVALID_ARGUMENT になるので、SIGNED_PDF まで届いたツールだけを見る
+        const { body } = await call(tool.name, {
+          inputPath: files.plainSigned,
+          ...(tool.name === 'split_pdf' ? {} : { outputPath: out(`026-2-${tool.name}.pdf`) }),
+          ...(tool.name === 'attach_file' ? { attachmentPath: files.plainSigned } : {}),
+          ...REQUIRED_ARGS[tool.name],
+        });
+        expect(body?.code, tool.name).toBe('SIGNED_PDF');
+        for (const action of body.next_actions ?? []) {
+          for (const key of Object.keys(action.example ?? {})) {
+            expect(Object.keys(props), `${tool.name}: ${action.action}`).toContain(key);
+          }
+        }
+        if ('preserveSignatures' in props) withFlag.push(tool.name);
+      }
+      expect(withFlag.length).toBeGreaterThan(0);
+    },
+    T,
+  );
+
+  it(
+    'SPEC-WRITER-COMMON-ERRORS-026 set_metadata の SIGNED_PDF は今までどおり',
+    async () => {
+      const { body } = await call('set_metadata', {
+        inputPath: files.plainSigned,
+        outputPath: out('026-3.pdf'),
+        title: 'x',
+      });
+      expect(body.code).toBe('SIGNED_PDF');
+      expect(actionsOf(body)).toEqual([
+        'retry_with_preserveSignatures',
+        'retry_with_allowBreakingSignatures',
+      ]);
+    },
+    T,
+  );
+});
+
+describe('SPEC-WRITER-COMMON-ERRORS-027 P が変更を許さない暗号化文書に、復号の例を書かない', () => {
+  it(
+    'SPEC-WRITER-COMMON-ERRORS-027 ビット 4 が 0 の文書に rotate_pages を呼ぶ',
+    async () => {
+      const { body } = await call('rotate_pages', {
+        inputPath: files.none,
+        outputPath: out('027-1.pdf'),
+        rotation: 90,
+      });
+      expect(body.code).toBe('ENCRYPTED_PDF');
+      expect(body.hint).not.toContain('qpdf');
+      expect(body.hint).not.toContain('--decrypt');
+      expect(body.hint).toContain('pdf-reader-mcp');
+    },
+    T,
+  );
+
+  it(
+    'SPEC-WRITER-COMMON-ERRORS-027 ビット 4 が 1 の文書は今までどおり',
+    async () => {
+      const { body } = await call('rotate_pages', {
+        inputPath: files.all,
+        outputPath: out('027-2.pdf'),
+        rotation: 90,
+      });
+      expect(body.code).toBe('ENCRYPTED_PDF');
+      expect(body.hint).toContain('qpdf --decrypt');
+    },
+    T,
+  );
 });

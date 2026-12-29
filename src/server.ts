@@ -4,7 +4,7 @@
  */
 import { McpServer } from '@modelcontextprotocol/server';
 import { PACKAGE_INFO } from './config.js';
-import { toStructuredError } from './errors.js';
+import { signedGuidanceFor, toStructuredError } from './errors.js';
 import { type LargeFileConsent, withLargeFileScope } from './services/large-file.js';
 import { locationsNotice } from './services/locations.js';
 import { tools } from './tools/definitions.js';
@@ -106,7 +106,7 @@ export function buildServer(): McpServer {
             ],
           };
         } catch (error) {
-          const structured = toStructuredError(error);
+          const structured = signedGuidanceFor(tool.name, toStructuredError(error));
           logger.error(tool.name, structured.error, error instanceof Error ? error : undefined);
           return {
             content: [{ type: 'text' as const, text: JSON.stringify(structured, null, 2) }],

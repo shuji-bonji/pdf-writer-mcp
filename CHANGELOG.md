@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.45.0] - 2026-12-29
 
 ### Fixed
 
@@ -24,6 +24,24 @@ All notable changes to this project will be documented in this file.
     cites §7.6.4.3.
   - Why it was not caught: the tests checked `code` and `next_actions`, not these sentences. Found in
     a trial of the published 0.43.2.
+- **`SIGNED_PDF` from a tool without `preserveSignatures` told the caller to retry with it (#102).**
+  `rotate_pages`, `merge_pdfs`, `split_pdf`, `extract_pages`, `delete_pages`, `reorder_pages`,
+  `fill_form` and `flatten_form` rewrite the whole file and have no `preserveSignatures` argument,
+  but their `SIGNED_PDF` carried `retry_with_preserveSignatures` with
+  `example: { preserveSignatures: true }`. Following it gave `INVALID_ARGUMENT` (unknown argument).
+  These tools now return `retry_with_allowBreakingSignatures` only, and `hint` names the tools that
+  can write to a signed file as an incremental update. The tools that do take `preserveSignatures`
+  answer as before. `action` and `example` values are unchanged.
+  - Why it was not caught: the refusal is built where the file is opened, which does not know which
+    tool was called, and no test compared `next_actions[].example` with the tool's `inputSchema`.
+    A test now does so for every editing tool.
+- **`ENCRYPTED_PDF` suggested decrypting a document whose permissions do not allow changes (#103,
+  item 5).** For an encrypted, unsigned file that opens with the empty user password, `hint` gave
+  `qpdf --decrypt in.pdf out.pdf` whatever `/P` said. When bit 4 of `/P` (ISO 32000-2 §7.6.4.2
+  Table 22) is 0, `hint` now says that the permissions do not allow changes to the contents, gives
+  no decryption example, and still points to pdf-reader-mcp and pdf-verify-mcp for reading. When
+  bit 4 is 1, the hint is as before. Only bit 4 is looked at: a document with bit 4 = 0 and
+  bit 11 = 1 gets no decryption example for `rotate_pages` either.
 
 ## [0.44.1] - 2026-12-29
 

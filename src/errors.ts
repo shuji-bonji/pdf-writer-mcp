@@ -359,6 +359,34 @@ export const PRESERVE_SIGNATURES_TOOLS = [
   'add_watermark',
 ] as const;
 
+/**
+ * `preserveSignatures` を引数に持たないツールの `SIGNED_PDF` から、その呼び直しを外す
+ * （SPEC-WRITER-COMMON-ERRORS-026。#102）。
+ *
+ * 0.44.1 までは、`rotate_pages` などの拒否にも `retry_with_preserveSignatures` と
+ * `example: { preserveSignatures: true }` が入っていて、そのとおりに呼ぶと
+ * `INVALID_ARGUMENT`（知らない引数）になった。
+ */
+export function signedGuidanceFor(
+  toolName: string,
+  structured: WriterServiceError,
+): WriterServiceError {
+  if (structured.code !== 'SIGNED_PDF') return structured;
+  if ((PRESERVE_SIGNATURES_TOOLS as readonly string[]).includes(toolName)) return structured;
+  const next = (structured.next_actions ?? []).filter(
+    (a) => a.action !== 'retry_with_preserveSignatures',
+  );
+  const note =
+    `${toolName} rewrites the whole file and has no preserveSignatures argument. The tools that can ` +
+    `write to a signed file as an incremental update, with preserveSignatures: true, are ` +
+    `${PRESERVE_SIGNATURES_TOOLS.join(' / ')}.`;
+  return {
+    ...structured,
+    hint: structured.hint ? `${structured.hint} ${note}` : note,
+    ...(next.length > 0 ? { next_actions: next } : {}),
+  };
+}
+
 export const NEXT_ACTIONS = {
   /** 同じツールを `allowLargeFile: true` で呼び直す手（SPEC-WRITER-COMMON-ERRORS-020） */
   allowLargeFile: (): NextAction => ({

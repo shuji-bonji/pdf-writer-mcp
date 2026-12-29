@@ -300,9 +300,14 @@ function encryptedError(
   }
 
   const head = `"${absPath}" is encrypted (trailer /Encrypt is present; ISO 32000-2 §7.5.5 Table 15).`;
+  // SPEC-WRITER-COMMON-ERRORS-027: P のビット 4（値 8。§7.6.4.2 Table 22）が 0 の文書に、
+  // 復号の例を書かない。文書が許していない変更のために、許可を外す手を案内することになる。
+  const modifyAllowed = encryption.p === undefined || (encryption.p & 0b1000) !== 0;
   const decryptOutside = signed
     ? signedNote
-    : ' It opens with the empty user password, so it can be decrypted outside this server (for example: qpdf --decrypt in.pdf out.pdf) and the decrypted copy edited.';
+    : modifyAllowed
+      ? ' It opens with the empty user password, so it can be decrypted outside this server (for example: qpdf --decrypt in.pdf out.pdf) and the decrypted copy edited.'
+      : ` The document's permissions (/P ${encryption.p}) do not allow changes to its contents (bit 4 of ISO 32000-2 §7.6.4.2 Table 22 is 0), so no way to edit it is suggested here.`;
 
   if (!encryption.appendable) {
     const why = ENCRYPTION_REASON_TEXT[encryption.reason ?? 'UNSUPPORTED_ENCRYPTION'];
