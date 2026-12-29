@@ -38,8 +38,9 @@ writer が認証署名つきの文書に増分で書けるのは、P=3 への `a
 
 ## What Changes
 
-- output-version（ADDED 011）: 編集ツールが Info の `/ModDate` を書くとき、文書の XMP に `xmp:ModifyDate` があれば、同じ時刻に書き換える。`xmp:MetadataDate` があれば、それも同じ時刻にする。全体の書き直しでも、増分更新でも同じにする。XMP のほかの値は変えない。XMP が無い文書に `/Metadata` を作らず、`xmp:ModifyDate` の無い XMP に足さない。
+- output-version（ADDED 011）: 編集ツールが Info の `/ModDate` を書くとき、文書に XMP があれば、`xmp:ModifyDate` を同じ時刻にする。`xmp:ModifyDate` が無い XMP には足す。`xmp:MetadataDate` は、既にあるときだけ同じ時刻にする。全体の書き直しでも、増分更新でも同じにする。XMP のほかの値は変えない。XMP が無い文書に `/Metadata` は作らない。
 - output-version（ADDED 012）: XMP を読めず日時を合わせられなかったときは、XMP を書き換えずに、`warnings` で伝える。
+- output-version（ADDED 013）: PDF/A-4 を宣言していて catalog に `/PieceInfo` が無い文書では、Info 辞書を作らず、更新日時は `xmp:ModifyDate` だけに書く（#110）。
 
 変えないもの: `set_metadata`・ページ操作・`ensure_pdfa` の XMP の書き方（今も同じ時刻になっている）、`/ModDate` を書く時刻（`SOURCE_DATE_EPOCH` があればその時刻）、XMP を持たない文書の出力。
 
@@ -53,14 +54,37 @@ writer が認証署名つきの文書に増分で書けるのは、P=3 への `a
   - 規格は、認証署名つきの文書で日時を進めてよいとも、いけないとも書いていない（上の「条文」）。この動きは条文の要求ではなく、writer の方針である。文書と CHANGELOG にも、そのように書く。
   - 採らなかった案: 認証署名つきの文書では `/ModDate` も XMP も進めない。XMP を持つ文書では `/ModDate` を進めない。
 
+### `xmp:ModifyDate`・`xmp:MetadataDate` は必須か（2026-12-29 に確認）
+
+本人の問い「無いものは、新たに出力するとき、仕様としてあるべきか、任意か」への答えです。
+
+| 規格 | `xmp:ModifyDate` | `xmp:MetadataDate` | 根拠の種類 |
+| --- | --- | --- | --- |
+| ISO 32000-2 | 任意。`/ModDate` も任意（`PieceInfo` があるときだけ必須）。両方に書くなら等価（R-14.3.4-5） | 要求文なし | 原文（pdf-spec-mcp） |
+| PDF/A-1（ISO 19005-1） | Info に `ModDate` があれば、XMP の `xmp:ModifyDate` と等価であること（veraPDF の規則 `6.7.3-8`）。値が違うと不適合。XMP に無いだけなら veraPDF は通す | 規則なし | veraPDF 1.28.2 の規則の文と実測。原文は未読 |
+| PDF/A-2・PDF/A-3 | 規則なし。無くても、値が違っても適合 | 規則なし | veraPDF 1.28.2 の実測。原文は未読 |
+| PDF/A-4 | 規則なし。Info 辞書そのものを持てない（`6.1.3-4`。`PieceInfo` があるときを除く） | 規則なし | 同上 |
+| XMP（ISO 16684-1） | 読んでいない（pdf-spec-mcp の対象外） | 読んでいない | — |
+
+実測は、writer の `ensure_pdfa` の出力から `xmp:ModifyDate` を除いたもの・`/ModDate` だけを進めたもの・`/ModDate` を除いたものを作り、veraPDF の `1b`・`2b`・`3b`・`4` で比べました（PDF/A-1 は `pdfaid:part` を 1 に書き換えた検体で、日時と関係のない規則 3 つが落ちます。比べたのは変種の間の差です）。
+
+- **必須とする規格は、確かめた範囲にありません。** どちらの項目も任意です。
+- `/ModDate` だけを進める今の動きは、PDF/A-1 の文書を不適合にします（`6.7.3-8`）。#101 の修正で解消します。
+- writer が新しく作る XMP（`create_*` の `tagged: true`、`ensure_pdfa`、`set_metadata`）は、いつも `xmp:CreateDate` と `xmp:ModifyDate` を書きます。`xmp:MetadataDate` は、入力の XMP が持っていたときだけ書きます。タグの無い `create_*` の出力は XMP を持ちません。
+
 ## 人が判断すること
 
 おすすめの案で書きました。
 
-1. **書き換える範囲。** おすすめ: パケットの中の `xmp:ModifyDate` と `xmp:MetadataDate` の値だけを置き換え、ほかのバイトは変えない（要素の形と属性の形の両方）。
-   - 別案: `syncXmpWithInfo` でパケットを作り直す。既にある経路を使えるが、Info にあって XMP に無い値（題名など）も XMP に足されるので、日時を合わせる以上の変更になる。
-2. **`xmp:ModifyDate` が無い XMP。** おすすめ: 足さない（R-14.3.4-5 は両方に書くときの要求で、pdf-constraints の CT-META-5 も両方があるときだけ見る）。
-3. **`xmp:MetadataDate`。** おすすめ: 既にあるときだけ同じ時刻にする。無いときは足さない。規格に要求文は無いが、XMP のストリームを書き換えるので、メタデータの更新日時も変わるため。
-4. **版。** おすすめ: patch。
+1. **`xmp:ModifyDate` が無い XMP。** おすすめ: **足す**（前の版の提案「足さない」から変えました）。
+   - 理由: 任意の項目ですが、writer が `/ModDate` を書く以上、XMP を持つ文書では両方がそろって同じ時刻になる、という 1 つの規則にできます。writer 自身が作る XMP はいつも `xmp:ModifyDate` を持つので、それとも揃います。PDF/A-1 の規則の文（Info の項目と XMP の項目が等価）にも、項目が無い状態より合います。
+   - 足し方: `</rdf:RDF>` の直前に、`xmlns:xmp` を宣言した `rdf:Description` を 1 つ足す。既にある要素は書き換えない。`</rdf:RDF>` が見つからないときは 012 の警告にする。
+   - 別案: 足さない。XMP への変更は最小になるが、`/ModDate` だけが進み、XMP に更新日時が無い文書が残る。
+2. **`xmp:MetadataDate` が無い XMP。** おすすめ: 足さない。確かめた範囲に、この項目を求める規格も規則もありません。既にあるときだけ同じ時刻にします。
+3. **書き換える範囲。** おすすめ: パケットの中の `xmp:ModifyDate` と `xmp:MetadataDate` の値だけを置き換え、ほかのバイトは変えない（要素の形と属性の形の両方）。
+   - 別案: `syncXmpWithInfo` でパケットを作り直す。Info にあって XMP に無い値（題名など）も XMP に足されるので、日時を合わせる以上の変更になる。
+4. **XMP の無い文書。** おすすめ: `/Metadata` を作らない（今までどおり `/ModDate` だけを書く）。ISO 32000-2 では `/Metadata` は任意で、PDF/A の文書は必ず XMP を持つので、PDF/A への影響はありません。
+5. **PDF/A-4 の文書（013）。** おすすめ: Info を作らず、XMP だけを進める。#110 を一緒に直します。
+6. **版。** おすすめ: patch。
 
 1 本の PR で、仕様 → 承認 → 実装 → archive の順に進めます（AGENTS.md）。

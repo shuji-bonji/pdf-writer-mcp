@@ -2,7 +2,7 @@
 
 ### Requirement: SPEC-WRITER-OUTPUT-VERSION-011 /ModDate を書く編集は xmp:ModifyDate を同じ時刻にする
 
-編集ツールは、Info の `/ModDate` を書くとき、文書の XMP に `xmp:ModifyDate` があれば、その値を `/ModDate` と同じ時刻に書き換える（SHALL。ISO 32000-2 R-14.3.4-5）。`xmp:MetadataDate` があれば、それも同じ時刻にする（SHALL）。全体の書き直しでも、`preserveSignatures: true` の増分更新でも同じにする（SHALL）。XMP のほかの値は変えない（SHALL）。XMP の無い文書に `/Metadata` を作らず、`xmp:ModifyDate` の無い XMP にその項目を足さない（SHALL）。
+編集ツールは、Info の `/ModDate` を書くとき、文書に XMP があれば、`xmp:ModifyDate` を `/ModDate` と同じ時刻にする（SHALL。ISO 32000-2 R-14.3.4-5）。`xmp:ModifyDate` が無い XMP には、その項目を足す（SHALL）。`xmp:MetadataDate` は、既にあるときだけ同じ時刻にし、無いときは足さない（SHALL）。全体の書き直しでも、`preserveSignatures: true` の増分更新でも同じにする（SHALL）。XMP のほかの値は変えない（SHALL）。XMP の無い文書に `/Metadata` を作らない（SHALL）。
 
 #### Scenario: XMP を持つ文書にしおりを足す
 
@@ -31,8 +31,8 @@
 
 #### Scenario: xmp:ModifyDate の無い XMP
 
-- **WHEN** XMP に `xmp:ModifyDate` の無い文書に `add_bookmarks` を呼ぶ
-- **THEN** 出力の XMP に `xmp:ModifyDate` は無い
+- **WHEN** XMP に `xmp:ModifyDate` も `xmp:MetadataDate` も無い文書に `add_bookmarks` を呼ぶ
+- **THEN** 出力の XMP の `xmp:ModifyDate` は `/ModDate` と同じ時刻で、`xmp:MetadataDate` は無く、入力の XMP にあった項目はそのまま残っている
 
 ### Requirement: SPEC-WRITER-OUTPUT-VERSION-012 XMP の日時を合わせられないときは警告する
 
@@ -42,3 +42,17 @@
 
 - **WHEN** `/Metadata` のストリームが `/Filter /FlateDecode` を名乗り、中身が Flate として読めない文書に `add_bookmarks` を呼ぶ
 - **THEN** しおりは書かれ、`warnings` に XMP を変えなかったことを伝える文がある
+
+### Requirement: SPEC-WRITER-OUTPUT-VERSION-013 PDF/A-4 の文書の編集は Info 辞書を作らない
+
+編集ツールは、入力が PDF/A-4 を宣言していて（XMP の `pdfaid:part` が 4）、catalog に `/PieceInfo` が無く、トレーラに `/Info` が無いとき、Info 辞書を作らない（SHALL。veraPDF の PDF/A-4 の規則 `6.1.3-4`）。更新日時は XMP の `xmp:ModifyDate` に書く（SHALL）。
+
+#### Scenario: PDF/A-4 の文書にしおりを足す
+
+- **WHEN** `ensure_pdfa` の `pdfa-4` の出力に、時刻を進めてから `add_bookmarks` を呼ぶ
+- **THEN** 出力のトレーラに `/Info` は無く、XMP の `xmp:ModifyDate` は入力の時刻より後である
+
+#### Scenario: PDF/A-3b の文書にしおりを足す
+
+- **WHEN** `ensure_pdfa` の `pdfa-3b` の出力に `add_bookmarks` を呼ぶ
+- **THEN** 出力の `/ModDate` と `xmp:ModifyDate` は同じ時刻である
