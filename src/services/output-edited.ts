@@ -23,12 +23,10 @@ import { documentDate } from '../config.js';
 import { PdfWriterError } from '../errors.js';
 import type { CommonEditOptions, EditResult } from '../types/index.js';
 import { logger } from '../utils/logger.js';
-import { textString } from './cos.js';
 import type { OpenedForEdit } from './edit-open.js';
-import { setInfoEntries } from './info-dict.js';
+import { touchModificationDate } from './mod-date.js';
 import { describeOutput } from './output-declares.js';
 import { writeOutputFile } from './output-write.js';
-import { pdfDate } from './pdf-date.js';
 import { rewrittenWarnings } from './signature-scan.js';
 
 export interface SaveOpenedExtras {
@@ -39,16 +37,6 @@ export interface SaveOpenedExtras {
   readonly beforeSave?: (editor: PdfDocumentEditor) => void | Promise<void>;
   /** `writeFile` に渡す指示（版・xref の形式・オブジェクトストリーム） */
   readonly write?: WriteFileOptions;
-}
-
-/**
- * `/Info` の `/ModDate` を今の時刻にする（§14.3.3 Table 349）。
- *
- * `/Info` がトレーラに無ければ作る。間接参照ならその番号を差し替え、
- * 直接オブジェクトならトレーラの項目ごと差し替える —— どちらの形も §7.5.5 は許している。
- */
-export async function touchModDate(editor: PdfDocumentEditor, when: Date): Promise<void> {
-  await setInfoEntries(editor, [['ModDate', textString(pdfDate(when))]]);
 }
 
 /**
@@ -88,10 +76,12 @@ export async function saveOpened(
   // writer のエラー体系（コードと next_actions）の外に出るので、書き出しまでを包む。
   // 実測: コーパス 2,917 本のうち 6 本がこの経路（`stream` の後の EOL が無い /
   // `endstream` が来ない = §7.3.8.1 の壊れ方）。**落ちる場所は `save()` とは限らない** ——
-  // `/Info` を読む段（`touchModDate`）で落ちる検体のほうが多かった。
+  // `/Info` を読む段（`touchModificationDate`）で落ちる検体のほうが多かった。
   let bytes: Uint8Array;
+  // SPEC-WRITER-OUTPUT-VERSION-011・012・013: `/ModDate` と `xmp:ModifyDate` を同じ時刻にする
+  let dateWarnings: string[] = [];
   try {
-    await touchModDate(editor, documentDate(editor));
+    dateWarnings = await touchModificationDate(editor, documentDate(editor));
     await extras.beforeSave?.(editor);
     // 既定は**入力が使っていた形**。全書き直しは中身を変えない操作なので、
     // 相互参照の形も変えない（`edit-open.ts` の `SourceForm`）
@@ -123,8 +113,8 @@ export async function saveOpened(
   }
   const result = await saveRawBytes(bytes, (await editor.pages()).length, opts);
   // SPEC-WRITER-COMMON-ERRORS-014: 全書き直しは署名辞書をそのまま運ぶ（入力と同じ文書）
-  const signatureWarnings = rewrittenWarnings(opened.byteRanges.found);
-  if (signatureWarnings.length > 0) result.warnings = signatureWarnings;
+  const warnings = [...dateWarnings, ...rewrittenWarnings(opened.byteRanges.found)];
+  if (warnings.length > 0) result.warnings = warnings;
   return result;
 }
 

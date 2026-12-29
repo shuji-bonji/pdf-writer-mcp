@@ -174,6 +174,21 @@ DocMDP の許可レベル検査（`assertDocMdpAllows`: 注釈 = P=3 のみ / �
   **qpdf・pdfsig・`verify_signatures` で前後を比べる**（手順は archive の
   `2026-12-24-encrypted-incremental-update/record.md`）
 
+### 6''. 更新日時は Info と XMP の両方に、同じ出口で書く（#101・#110）
+
+編集の出口（`saveOpened`・`appendOpened`・ページ操作の出口）は `services/mod-date.ts` の
+`touchModificationDate` を呼ぶ。`/ModDate` だけを書く `touchModDate` を出口から直接呼ばないこと
+（0.45.0 まではそうしていて、`/ModDate` と `xmp:ModifyDate` が食い違った。R-14.3.4-5）。
+
+- **XMP のパケットは作り直さない**。置き換えるのは `xmp:ModifyDate` と、既にある `xmp:MetadataDate` の
+  値だけ。`xmp:ModifyDate` が無ければ `</rdf:RDF>` の前に `rdf:Description` を 1 つ足す。
+  `/Metadata` の無い文書には作らない
+- **認証署名（DocMDP）つきでも両方進める**のは writer の方針（本人の決定 2026-12-29）。Table 257 は
+  Info にも XMP にも触れていない。条文の義務として書かないこと
+- **PDF/A-4 で `/PieceInfo` も `/Info` も無い文書には Info を作らない**（veraPDF 6.1.3-4）。XMP だけ進める
+- **日時のテストは `SOURCE_DATE_EPOCH` を呼び出しの間で進める**。作成と編集が同じ秒だと、
+  書いていなくても一致して見える（#101 が長く見つからなかった理由）
+
 ### 7. 増分更新の採番は trailer /Size から予約する（v0.9.0）
 
 pdf-lib は**オブジェクトストリームの容器と旧 xref ストリームを indirect object として

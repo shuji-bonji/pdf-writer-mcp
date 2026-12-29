@@ -2,6 +2,48 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **Editing tools advanced `/ModDate` in the Info dictionary but left `xmp:ModifyDate` in the XMP
+  as it was (#101).** Measured on `add_bookmarks`, `stamp_page_numbers`, `add_watermark` and
+  `ensure_tagged`, in a full rewrite and in an incremental update (`preserveSignatures: true`)
+  alike; the other editing tools go through the same exits. Only `set_metadata` and `ensure_pdfa`
+  wrote the two dates together.
+  ISO 32000-2 §14.3.4 (R-14.3.4-5, shall) says that a modification date written in both places is
+  to be equivalent; pdf-reader-mcp reported the output under `metadataConflicts`, pdf-verify-mcp
+  failed CT-META-5, and veraPDF fails PDF/A-1 rule 6.7.3-8 on such a file.
+  - Every exit that writes `/ModDate` now sets `xmp:ModifyDate` to the same time. Only the date
+    values are replaced; the rest of the packet is carried byte for byte. If the XMP has no
+    `xmp:ModifyDate`, one `rdf:Description` holding it is added before `</rdf:RDF>`.
+    `xmp:MetadataDate` is updated only when it is already there. A document without `/Metadata`
+    does not get one.
+  - If the XMP cannot be read (an undecodable stream, text that is not UTF-8, no `rdf:RDF` end
+    tag), it is left as it was and `warnings` says that the two dates may now disagree.
+  - A document with a certification signature (DocMDP) gets both dates too. This is this server's
+    policy, not a requirement of the standard: Table 257 of ISO 32000-2 mentions neither the Info
+    dictionary nor the XMP. In practice it applies to `add_annotation` on a `P` = 3 document, the
+    one edit the DocMDP check lets through. Measured with pdfsig, pyHanko 0.38.2 and
+    pdf-verify-mcp 0.48.1: the verdict on a signed file is the same as before this change.
+  - On an encrypted document the replaced XMP stream is encrypted with the document key (or left
+    plain when `EncryptMetadata` is `false`), like the rest of the update.
+  - Cause: the shared exits (`saveOpened`, `appendOpened`, the page-copy exit) called a helper that
+    wrote `/ModDate` only. `set_metadata` and `ensure_pdfa` rebuild the XMP themselves, so their
+    output agreed, and so did everything written within one second of the input.
+  - Why it was not caught: the tests create and edit a file within the same second, or under one
+    fixed `SOURCE_DATE_EPOCH`, so the two dates were equal by coincidence. The new tests move
+    `SOURCE_DATE_EPOCH` between the two calls.
+- **Editing a PDF/A-4 document created an Info dictionary, which made it fail veraPDF rule 6.1.3-4
+  (#110).** `ensure_pdfa` removes the Info dictionary for PDF/A-4; the next edit (for example
+  `add_bookmarks`) put one back in order to write `/ModDate`. When the XMP declares `pdfaid:part` 4
+  and the document has neither `/PieceInfo` nor `/Info`, the edit no longer creates an Info
+  dictionary and advances `xmp:ModifyDate` only. A document that already has `/Info` is left with
+  it. Measured with veraPDF 1.28.2: `add_bookmarks` on a PDF/A-4 file, full rewrite and
+  incremental, is compliant after the change and was not before.
+  - Not changed: the page-copy tools (`extract_pages` and the others) still drop the PDF/A
+    declaration with a warning and write an Info dictionary, as before.
+
 ## [0.45.0] - 2026-12-29
 
 ### Fixed

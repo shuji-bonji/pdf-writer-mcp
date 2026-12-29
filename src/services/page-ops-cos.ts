@@ -37,8 +37,9 @@ import {
 import { checkInputSize, fileSize, type OpenedForEdit, openForEdit } from './edit-open.js';
 import { infoKeys, removeInfoEntriesExcept, setInfoEntries } from './info-dict.js';
 import { largeFileAllowed } from './large-file.js';
+import { touchModificationDate } from './mod-date.js';
 import { droppedLinksWarning, dropUnresolvedNamedLinks } from './named-links.js';
-import { saveRawBytes, touchModDate } from './output-edited.js';
+import { saveRawBytes } from './output-edited.js';
 import { ensureFileIdentifier } from './pdfa-cos.js';
 import { countByteRanges, rewrittenWarnings } from './signature-scan.js';
 import {
@@ -107,8 +108,9 @@ async function saveWithDocLevelWarnings(
     ...(await lossWarnings(tool, before, to)),
   ];
   // §14.3.3 Table 349: `/ModDate` は「この文書が最後に変更された日時」。
-  // ページを選び直した出力はここで生まれるので、書く前に入れる
-  await touchModDate(to, documentDate(to));
+  // ページを選び直した出力はここで生まれるので、書く前に入れる。XMP があれば
+  // `xmp:ModifyDate` も同じ時刻にする（SPEC-WRITER-OUTPUT-VERSION-011・013）
+  warnings.push(...(await touchModificationDate(to, documentDate(to))));
   await identifyIfPdf20(to);
   const bytes = await to.save();
   // SPEC-WRITER-COMMON-ERRORS-014: 複製したページの署名フィールドが署名辞書を運ぶことがある。
@@ -373,7 +375,8 @@ export async function splitPdf(
       warnings = [...carry, ...(await lossWarnings('split_pdf', before, to))];
     }
     const outputPath = join(outputDir, `${base}${index + 1}.pdf`);
-    await touchModDate(to, documentDate(to));
+    const dateWarnings = await touchModificationDate(to, documentDate(to));
+    if (index === 0) warnings.push(...dateWarnings);
     await identifyIfPdf20(to);
     const partBytes = await to.save();
     remaining += countByteRanges(partBytes).found;

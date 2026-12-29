@@ -46,8 +46,8 @@ import { logger } from '../utils/logger.js';
 import type { OpenedForEdit } from './edit-open.js';
 import { cryptoRandom } from './encrypted-append.js';
 import { FILE_BLOCK_SIZE, openFileByteSource } from './file-byte-source.js';
+import { touchModificationDate } from './mod-date.js';
 import { describeOutput } from './output-declares.js';
-import { touchModDate } from './output-edited.js';
 import { writeOutputFile } from './output-write.js';
 import { appendedWarnings } from './signature-scan.js';
 
@@ -115,13 +115,15 @@ export async function appendOpened(
   // 出口 2 本で同じにする —— 旧経路も preserve 枝で `touchModificationDate` を呼んでいた。
   // **`/ID` より先**に打つ: `/ID` のダイジェストは「この更新が書くオブジェクト」から取るので、
   // `/Info` の変更が含まれていなければならない
-  await touchModDate(editor, documentDate(editor));
+  // SPEC-WRITER-OUTPUT-VERSION-011・012・013: XMP があれば `xmp:ModifyDate` も同じ時刻にする
+  // （追記する節に XMP のストリームが 1 つ増える）。認証署名つきの文書でも同じに書く
+  const dateWarnings = await touchModificationDate(editor, documentDate(editor));
   updateFileId(editor, opened.input);
 
   // SPEC-WRITER-INCREMENTAL-UPDATE-001: 出力のパスに書くだけなら、入力の複製の後ろに
   // 追記分だけを足す。base64 で返すとき（004）と、回復読みで全体を読んだ入力は今までどおり
   if (opts.outputPath && !opts.returnBase64 && !(opened.input instanceof Uint8Array)) {
-    return appendToCopy(opened, resolve(opts.outputPath));
+    return appendToCopy(opened, resolve(opts.outputPath), dateWarnings);
   }
 
   let bytes: Uint8Array;
@@ -142,8 +144,8 @@ export async function appendOpened(
     output: await describeOutput(bytes),
   };
   // SPEC-WRITER-COMMON-ERRORS-013: 合わない配列・判定しなかった配列の数を書く
-  const signatureWarnings = appendedWarnings(opened.byteRanges);
-  if (signatureWarnings.length > 0) result.warnings = signatureWarnings;
+  const warnings = [...dateWarnings, ...appendedWarnings(opened.byteRanges)];
+  if (warnings.length > 0) result.warnings = warnings;
 
   if (opts.outputPath) {
     const abs = resolve(opts.outputPath);
@@ -191,7 +193,11 @@ function appendError(opened: OpenedForEdit, e: unknown): PdfWriterError {
  * 🔴 複製の前と後に、入力の大きさと更新時刻を開いたときと比べる（017）。開いたときと
  *    違うファイルを複製すると、追記分のオフセットが合わない出力になる。
  */
-async function appendToCopy(opened: OpenedForEdit, abs: string): Promise<EditResult> {
+async function appendToCopy(
+  opened: OpenedForEdit,
+  abs: string,
+  dateWarnings: readonly string[],
+): Promise<EditResult> {
   const { editor, source } = opened;
   let section: Awaited<ReturnType<PdfDocumentEditor['appendUpdateSection']>>;
   try {
@@ -248,8 +254,8 @@ async function appendToCopy(opened: OpenedForEdit, abs: string): Promise<EditRes
     path: abs,
   };
   // SPEC-WRITER-COMMON-ERRORS-013: 合わない配列・判定しなかった配列の数を書く
-  const signatureWarnings = appendedWarnings(opened.byteRanges);
-  if (signatureWarnings.length > 0) result.warnings = signatureWarnings;
+  const warnings = [...dateWarnings, ...appendedWarnings(opened.byteRanges)];
+  if (warnings.length > 0) result.warnings = warnings;
   logger.info(
     'Output',
     `Appended an incremental update: ${abs} (${total} bytes, +${section.appended.length}, ${pageCount} pages)`,
