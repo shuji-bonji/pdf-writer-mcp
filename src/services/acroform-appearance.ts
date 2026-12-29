@@ -8,6 +8,7 @@
  * | R-12.7.4.3-2 | 値が実行時に決まる欄の外観は**書く側が組み立てる** |
  * | R-12.7.4.3-4 / -12 | `/Resources` は `/DR` から持ってくる |
  * | R-12.7.4.3-13 | 同名の資源が既にあれば**残す**。`/Tx BMC` … 対応する `EMC` を差し替える |
+ * | （writer の決めごと） | 残した同名の資源が別のフォントなら、その名前は使わない（`fontResourceNameFor`。#105） |
  * | R-12.7.4.3-7 | `/DA` が名指すフォント名は `/DR /Font` の資源名と一致する |
  * | R-12.7.4.3-11 | `/DA` に `Tm` が無ければ、`/DA` の後・描画の前に置く |
  * | §12.7.4.3 箇条書き | `/BBox` の左下は (0,0)、右上は `/Rect` の寸法 |
@@ -137,8 +138,129 @@ function hexOf(object: CosObject): string {
 export interface AppearanceContext {
   readonly form: AcroForm;
   readonly font: WriterFont;
-  /** `/DR /Font` に載せる資源名。`/DA` もこれを名指す（R-12.7.4.3-7） */
+  /**
+   * `/DR /Font` に載せる資源名。`/DA` もこれを名指す（R-12.7.4.3-7）。
+   * `fontResourceNameFor` で選ぶこと（フォントの名前をそのまま渡さない）。
+   */
   readonly fontName: string;
+}
+
+/**
+ * 今回のフォントを載せる資源名を選ぶ。
+ *
+ * 🔴 **フォントの名前（`postScriptName`）をそのまま資源名にしない。** 埋め込みフォントは
+ * 呼び出しごとに「今回描く字だけ」のサブセットで、グリフ番号の割り当ても呼び出しごとに違う。
+ * 一方、`/DR /Font` と外観ストリームの `/Resources /Font` は同名の資源を残す
+ * （R-12.7.4.3-13）。だから同じ名前を使うと、作り直した外観ストリームは今回のグリフ番号で
+ * 書かれるのに、名前は前回のサブセットを指したままになり、別の字が描かれる
+ * （「東京都港区」が「田太」「郎山」になった。#105）。
+ *
+ * 選び方: `/DR /Font` と、全フィールドの Widget の `/AP /N` の `/Resources /Font` を見て、
+ *
+ * 1. フォントの名前が空いていれば、その名前。
+ * 2. その名前の値がどれも今回のフォントと同じ字を描くもの（同じ参照か、同じ標準 14 書体）
+ *    なら、その名前。標準 14 書体は埋め込まないので、記入のたびに名前を増やさない。
+ * 3. それ以外は `名前-2` `名前-3` … のうち、1・2 を満たす最初のもの。
+ *
+ * 前回の名前とその値には触らない。記入していないフィールドの `/DA` と外観ストリームは
+ * 前回の名前で前回のサブセットを引き続けるので、表示は変わらない。
+ */
+export async function fontResourceNameFor(
+  editor: PdfDocumentEditor,
+  form: AcroForm,
+  font: WriterFont,
+): Promise<string> {
+  const taken = new Map<string, CosObject[]>();
+  const collect = async (fontsRaw: CosObject | undefined): Promise<void> => {
+    if (fontsRaw === undefined) return;
+    const fonts = await editor.resolve(fontsRaw);
+    if (fonts.kind !== 'dict') return;
+    for (const [key, value] of fonts.entries) {
+      const values = taken.get(key);
+      if (values === undefined) taken.set(key, [value]);
+      else values.push(value);
+    }
+  };
+
+  const acro = form.ref === null ? form.dict : await editor.resolve(form.ref);
+  if (acro.kind === 'dict') {
+    const dr = await resolveEntry(editor, acro, 'DR');
+    if (dr?.kind === 'dict') await collect(dictGetRaw(dr, 'Font'));
+  }
+  for (const field of form.fields) {
+    for (const widget of field.widgets) {
+      const current = await editor.resolve(widget.ref);
+      if (current.kind !== 'dict') continue;
+      const ap = await resolveEntry(editor, current, 'AP');
+      if (ap?.kind !== 'dict') continue;
+      const normal = await resolveEntry(editor, ap, 'N');
+      if (normal?.kind !== 'stream') continue;
+      const resources = await resolveEntry(editor, normal.dict, 'Resources');
+      if (resources?.kind === 'dict') await collect(dictGetRaw(resources, 'Font'));
+    }
+  }
+
+  const usable = async (candidate: string): Promise<boolean> => {
+    for (const value of taken.get(candidate) ?? []) {
+      if (!(await drawsSameGlyphs(editor, value, font))) return false;
+    }
+    return true;
+  };
+  if (await usable(font.postScriptName)) return font.postScriptName;
+  for (let i = 2; ; i += 1) {
+    const candidate = `${font.postScriptName}-${i}`;
+    if (await usable(candidate)) return candidate;
+  }
+}
+
+/** 辞書の項目を、間接参照を解いて返す。無ければ undefined */
+async function resolveEntry(
+  editor: PdfDocumentEditor,
+  owner: CosDict,
+  key: string,
+): Promise<CosObject | undefined> {
+  const raw = dictGetRaw(owner, key);
+  return raw === undefined ? undefined : await editor.resolve(raw);
+}
+
+const nameOf = (value: CosObject | undefined): string | undefined =>
+  value?.kind === 'name' ? value.value : undefined;
+
+/**
+ * 既にある資源が、今回のフォントで符号化した文字列を同じ字で描くか。
+ *
+ * 同じ参照なら同じ。別のオブジェクトで同じと言えるのは、どちらも埋め込みの無い
+ * 標準 14 書体（§9.6.2.2）で、`/BaseFont` と `/Encoding`（名前）が同じときだけである。
+ * 埋め込みフォントは、サブセットの中身を比べない限り同じとは言えないので、別として扱う。
+ */
+async function drawsSameGlyphs(
+  editor: PdfDocumentEditor,
+  existing: CosObject,
+  font: WriterFont,
+): Promise<boolean> {
+  if (
+    existing.kind === 'ref' &&
+    existing.objectNumber === font.ref.objectNumber &&
+    existing.generationNumber === font.ref.generationNumber
+  ) {
+    return true;
+  }
+  const theirs = await editor.resolve(existing);
+  const ours = await editor.resolve(font.ref);
+  if (theirs.kind !== 'dict' || ours.kind !== 'dict') return false;
+  for (const dictionary of [theirs, ours]) {
+    if (nameOf(await resolveEntry(editor, dictionary, 'Subtype')) !== 'Type1') return false;
+    if (dictGetRaw(dictionary, 'FontDescriptor') !== undefined) return false;
+    if (dictGetRaw(dictionary, 'Widths') !== undefined) return false;
+  }
+  const baseFont = nameOf(await resolveEntry(editor, ours, 'BaseFont'));
+  const encoding = nameOf(await resolveEntry(editor, ours, 'Encoding'));
+  return (
+    baseFont !== undefined &&
+    encoding !== undefined &&
+    nameOf(await resolveEntry(editor, theirs, 'BaseFont')) === baseFont &&
+    nameOf(await resolveEntry(editor, theirs, 'Encoding')) === encoding
+  );
 }
 
 /**
@@ -239,7 +361,8 @@ async function writeNormalAppearance(
 
 /**
  * 外観ストリームの `/Resources /Font` に、`/DA` が名指すフォントを載せる。
- * R-12.7.4.3-13: **同名の資源が既にあれば残す。**
+ * R-12.7.4.3-13: **同名の資源が既にあれば残す。** 残してよいのは、`fontResourceNameFor` が
+ * 「同名の値は今回のフォントと同じ字を描く」名前だけを選ぶからである。
  */
 async function resourcesWithFont(
   editor: PdfDocumentEditor,

@@ -15,7 +15,11 @@
 import { invalidArg, NEXT_ACTIONS, PdfWriterError } from '../errors.js';
 import type { FillFormArgs, FlattenFormArgs, FormResult } from '../types/index.js';
 import { logger } from '../utils/logger.js';
-import { ensureDefaultResources, refreshTextAppearance } from './acroform-appearance.js';
+import {
+  ensureDefaultResources,
+  fontResourceNameFor,
+  refreshTextAppearance,
+} from './acroform-appearance.js';
 import { flattenForm as bakeForm } from './acroform-flatten.js';
 import {
   type AcroField,
@@ -88,7 +92,9 @@ async function refreshAppearances(
     source.isStandard || !source.bytes ? STANDARD_FONT_OBJECTS : EMBEDDED_FONT_OBJECTS,
   );
   const loaded = await embedFontFor(host, source, applied.texts);
-  const context = { form, font: loaded.font, fontName: loaded.font.postScriptName };
+  // 資源名はフォントの名前そのままではなく、前の呼び出しのサブセットと重ならない名前（#105）
+  const fontName = await fontResourceNameFor(opened.editor, form, loaded.font);
+  const context = { form, font: loaded.font, fontName };
 
   for (const [index, field] of fields.entries()) {
     await refreshTextAppearance(opened.editor, context, field, applied.texts[index] as string);

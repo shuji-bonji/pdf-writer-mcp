@@ -2,6 +2,38 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **A value written by a second `fill_form` is no longer drawn as other characters (#105).**
+  - Symptom: `fill_form` on field `a` with `山田太郎`, then `fill_form` on the same field with
+    `東京都港区` (both with an embedded font), showed `田太` and `郎山` in the rendered page and in
+    extracted text. `/V` held the right value, and there was no error and no warning. Filling two
+    different fields in two calls looked right, but `flatten_form` on that output then baked both
+    fields with wrong characters, and the `/DA` of the second field resolved through `/DR` to the
+    first call's subset font, which lacks the second value's glyphs.
+  - Cause: the font was registered in `/AcroForm /DR /Font` and in each appearance stream's
+    `/Resources /Font` under the font's PostScript name (`NotoSansJP-Regular`). Each call embeds
+    its own subset, and a resource that already exists under the same name is kept, so the
+    appearance stream rebuilt by the later call was written with the later subset's glyph numbers
+    but still pointed at the earlier subset.
+  - Fix: the resource name is now chosen against `/DR /Font` and every widget's appearance stream.
+    The PostScript name is used when it is free, or when everything already registered under it
+    draws the same glyphs (the same object, or the same non-embedded standard 14 font); otherwise
+    the first such name among `NotoSansJP-Regular-2`, `-3`, … is used. `/DA` of the fields filled
+    in that call names it. Names that are already there keep their values, so fields that the call
+    does not fill keep their `/DA`, their appearance stream and their font.
+  - Why it was not caught: every test called `fill_form` once per file, and the tests that read a
+    value back read `/V`, not the appearance stream.
+  - Still true: each call with an embedded font adds one subset font (about 4–5 KB for a few
+    characters), and the earlier subsets stay in `/DR`, also when no field uses them any more.
+    This is the same growth as before the fix. The subset holds only the characters drawn by that
+    call, so a viewer that regenerates an appearance for newly typed text can still miss glyphs.
+    `NeedAppearances` is not written or changed.
+  - Not repaired: a file already written by 0.44.0 or earlier with the same field filled twice.
+    Fill the field again with this version; the new appearance uses a new name.
+
 ## [0.44.0] - 2026-12-29
 
 ### Fixed
